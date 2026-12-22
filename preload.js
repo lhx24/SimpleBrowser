@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   launchCommonApp: function (id) { return ipcRenderer.invoke('launch-common-app', id); },
   saveScenes: function (scenes) { return ipcRenderer.invoke('save-scenes', scenes); },
   saveContainers: function (list) { return ipcRenderer.invoke('save-containers', list); },
+  saveContainerRules: function (list) { return ipcRenderer.invoke('save-container-rules', list); },
   launchAppPath: function (spec) { return ipcRenderer.invoke('launch-app-path', spec); },
   setActiveGuest: function (id) { ipcRenderer.send('set-active-guest', id); },
   exportPageImage: function (full) { return ipcRenderer.invoke('export-page-image', !!full); },
@@ -102,6 +103,9 @@ contextBridge.exposeInMainWorld('browserAPI', {
   },
   onContainersUpdated: function (callback) {
     ipcRenderer.on('containers-updated', function (evt, list) { callback(list); });
+  },
+  onContainerRulesUpdated: function (callback) {
+    ipcRenderer.on('container-rules-updated', function (evt, list) { callback(list); });
   },
   onTraySettingsChanged: function (callback) {
     ipcRenderer.on('tray-settings-changed', function (evt, payload) { callback(payload); });

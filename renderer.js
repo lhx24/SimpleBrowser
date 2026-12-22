@@ -687,11 +687,14 @@ async function applyScene(id) {
   if (closable.length) closeTabsByIds(closable);
   (s.urls || []).forEach(function (u) {
     if (!u.url) return;
-    const t = createTab(u.url, u.name || u.url);
+    // 先建空标签、设好容器再导航：webview 分区在创建时确定，之后改 containerId 不会生效
+    const t = createTab();
+    t.title = u.name || u.url;
     if (s.containerId) {
       t.containerId = s.containerId;
       t.partition = 'persist:jw-ct-' + s.containerId;
     }
+    navigateTab(t.id, u.url);
   });
   (s.apps || []).forEach(function (a) {
     if (a.id) browserAPI.launchApp(a.id).catch(function () {});
@@ -805,10 +808,15 @@ function showTabMenu(id, x, y) {
     return '<div class="tab-menu-item" data-tab-act="ct:' + escapeHtml(c.id) + '">' +
       '<span class="ct-dot" style="background:' + escapeHtml(c.color) + '"></span>移到容器「' + escapeHtml(c.name) + '」</div>';
   }).join('');
+  const inCt = !!tab.containerId;
+  const ctActions =
+    (inCt ? '<div class="tab-menu-item" data-tab-act="ct-remember">📌 记住该域名到「' + escapeHtml(containerName(tab.containerId)) + '」</div>' : '') +
+    (inCt ? '<div class="tab-menu-item" data-tab-act="ct-exit">↩ 取消纳入容器</div>' : '') +
+    '<div class="tab-menu-item" data-tab-act="ct-rules">⚙ 管理域名分区规则</div>';
   box.innerHTML =
     '<div class="tab-menu-head" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</div>' +
     '<div class="tab-menu-item" data-tab-act="incognito">🕶 新建无痕标签</div>' +
-    (containerItems ? '<div class="tab-menu-sep"></div><div class="tab-menu-sep-title">容器标签</div>' + containerItems : '') +
+    (containerItems || inCt ? '<div class="tab-menu-sep"></div><div class="tab-menu-sep-title">容器分区</div>' + containerItems + ctActions : '') +
     '<div class="tab-menu-sep"></div>' +
     '<div class="tab-menu-item" data-tab-act="export-image">🖼 导出当前网页图片（长图）</div>' +
     '<div class="tab-menu-item" data-tab-act="export-video">🎬 导出当前网页视频</div>' +
@@ -860,7 +868,25 @@ function showTabMenu(id, x, y) {
           if (target.url) navigateTab(targetId, target.url);
           else renderTabs();
           setStatus('已移到容器「' + (ct ? ct.name : ctId) + '」，使用独立登录分区');
+          // 把当前域名记为分区标准，下次再打开该站点自动归入此容器
+          if (/^https?:\/\//i.test(target.url || '') && browserAPI.saveContainerRules) {
+            rememberDomainRule(target.url, ctId).then(function (ok) {
+              if (ok) showToast('容器分区', '已记住 ' + hostOfUrl(target.url) + ' → 「' + (ct ? ct.name : ctId) + '」', 'done');
+            });
+          }
         }
+      } else if (act === 'ct-remember') {
+        const target = getTab(targetId);
+        if (target && target.containerId && /^https?:\/\//i.test(target.url || '')) {
+          rememberDomainRule(target.url, target.containerId).then(function (ok) {
+            if (ok) showToast('容器分区', '已记住 ' + hostOfUrl(target.url) + '，下次打开自动归入「' + containerName(target.containerId) + '」', 'done');
+          });
+        } else setStatus('当前标签没有可记住的网页域名');
+      } else if (act === 'ct-exit') {
+        unassignContainer(targetId);
+      } else if (act === 'ct-rules') {
+        openPanel('settings');
+        renderSettingsCat('containers');
       } else if (act === 'close-others') {
         closeTabsByIds(tabs.filter(function (t) { return t.id !== targetId; }).map(function (t) { return t.id; }));
         setStatus('已关闭其他标签');
@@ -1008,7 +1034,6 @@ async function selectEngine(key) {
 
 const THEME_LIST = [
   { key: 'light', name: '浅色', desc: '默认清爽', bg: '#f3f5f8', accent: '#2f6fed' },
-  { key: 'dark', name: '深色', desc: '柔和蓝灰', bg: '#12161f', accent: '#7aa5ff' },
   { key: 'midnight', name: '午夜蓝', desc: '深蓝 + 青蓝', bg: '#0d1524', accent: '#5fc8ff' },
   { key: 'violet', name: '暮光紫', desc: '暗紫 + 淡紫', bg: '#171326', accent: '#b48cff' },
   { key: 'sepia', name: '护眼', desc: '纸张米黄', bg: '#f5efe3', accent: '#a9682f' },
@@ -1079,6 +1104,85 @@ async function setTheme(key) {
   setStatus('已切换到「' + currentTheme().name + '」主题');
 }
 
+/* ---------------- 域名 → 容器 自动分区规则 ---------------- */
+
+function hostOfUrl(url) {
+  try {
+    const h = new URL(String(url || '')).hostname.toLowerCase().replace(/^www\./, '');
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h) ? h : '';
+  } catch (err) { return ''; }
+}
+
+function containerName(ctId) {
+  const c = (data.containers || []).find(function (x) { return x.id === ctId; });
+  return c ? c.name : ctId;
+}
+
+// 精确匹配域名，或匹配其子域名（如 baidu.com 可匹配 tieba.baidu.com）
+function containerRuleFor(url) {
+  const host = hostOfUrl(url);
+  if (!host) return null;
+  const containers = data.containers || [];
+  const rules = data.containerRules || [];
+  for (let i = 0; i < rules.length; i++) {
+    const r = rules[i];
+    if (!r || !r.host || !containers.some(function (c) { return c.id === r.containerId; })) continue;
+    if (host === r.host || host.slice(-(r.host.length + 1)) === '.' + r.host) return r;
+  }
+  return null;
+}
+
+// 打开网址时按域名规则自动归入容器：必须在创建 webview 之前设置 containerId，分区才生效
+function applyContainerRuleToTab(tab) {
+  if (!tab || tab.incognito || tab.containerId) return false;
+  if (!/^https?:\/\//i.test(tab.url || '')) return false;
+  const rule = containerRuleFor(tab.url);
+  if (!rule) return false;
+  tab.containerId = rule.containerId;
+  tab.partition = 'persist:jw-ct-' + rule.containerId;
+  if (tab.webview) { tab.webview.remove(); tab.webview = null; tab.webviewReady = false; }
+  return true;
+}
+
+async function persistContainerRules(list) {
+  try {
+    const saved = await browserAPI.saveContainerRules(list);
+    data.containerRules = saved || list;
+  } catch (err) { setStatus('域名规则保存失败'); }
+  return data.containerRules || [];
+}
+
+async function rememberDomainRule(url, ctId) {
+  const host = hostOfUrl(url);
+  if (!host || !ctId) return false;
+  const rules = (data.containerRules || []).filter(function (r) { return r.host !== host; });
+  rules.push({ host: host, containerId: ctId });
+  await persistContainerRules(rules);
+  return true;
+}
+
+async function forgetDomainRule(url) {
+  const host = hostOfUrl(url);
+  if (!host) return;
+  await persistContainerRules((data.containerRules || []).filter(function (r) { return r.host !== host; }));
+}
+
+// 取消纳入容器：退回常规分区，并移除该域名的自动分区规则（否则下次打开又会归入）
+async function unassignContainer(tabId) {
+  const tab = getTab(tabId);
+  if (!tab || !tab.containerId) return;
+  const url = tab.url || '';
+  tab.containerId = '';
+  tab.partition = 'persist:wbrowser';
+  tab.incognito = false;
+  if (tab.webview) { tab.webview.remove(); tab.webview = null; tab.webviewReady = false; }
+  await forgetDomainRule(url);
+  if (url) navigateTab(tabId, url);
+  else renderTabs();
+  setStatus('已取消纳入容器，退回常规分区');
+  showToast('容器分区', '已取消纳入，并移除该域名的自动分区规则', 'done');
+}
+
 /* ---------------- 容器工作区：按容器分区，区内标签带编号 ---------------- */
 
 function hideWorkspacePopup() {
@@ -1107,40 +1211,105 @@ function containerBadge(tab) {
   return g.no + '-' + (i + 1);
 }
 
-function renderWorkspacePopup() {
-  const box = $('workspace-popup');
-  if (!box) return;
-  const groups = workspaceGroups();
-  let html = '<div class="ws-head">工作区 <span>按容器分区 · 共 ' + tabs.length + ' 个标签</span></div>';
-  groups.forEach(function (g) {
-    html += '<div class="ws-group"><div class="ws-group-head">' +
+// 工作区折叠状态：root 是「容器分区」大文件夹，group 是区内各个分区文件夹
+let wsFolderOpen = { root: false, group: { normal: true } };
+
+function wsGroupKey(g) { return g.ctId || (g.name === '无痕工作区' ? 'incog' : 'normal'); }
+
+function wsRowsHtml(g) {
+  if (!g.tabs.length) return '<div class="ws-empty">该分区还没有标签</div>';
+  return g.tabs.map(function (t, i) {
+    return '<div class="ws-row' + (t.id === activeTabId ? ' active' : '') + '" data-ws-tab="' + escapeHtml(t.id) + '">' +
+      '<span class="ws-row-no">' + g.no + '-' + (i + 1) + '</span>' +
+      '<span class="ws-row-title">' + escapeHtml(t.title || '新标签页') + '</span>' +
+      (g.ctId ? '<button class="ws-exit" data-ws-exit="' + escapeHtml(t.id) + '" title="取消纳入容器">↩</button>' : '') +
+      '</div>';
+  }).join('');
+}
+
+function wsFolderHtml(g) {
+  const key = wsGroupKey(g);
+  const open = !!wsFolderOpen.group[key];
+  return '<div class="ws-folder">' +
+    '<div class="ws-folder-head" data-ws-toggle="g:' + escapeHtml(key) + '">' +
+      '<span class="ws-caret">' + (open ? '▾' : '▸') + '</span>' +
       (g.color ? '<span class="ws-dot" style="background:' + escapeHtml(g.color) + '"></span>' : '') +
+      '<span class="ws-folder-icon">📁</span>' +
       '<span class="ws-group-no">区 ' + g.no + '</span>' +
       '<span class="ws-group-name">' + escapeHtml(g.name) + '</span>' +
       '<span class="ws-group-count">' + g.tabs.length + ' 个</span>' +
       (g.ctId ? '<button class="ws-add" data-ws-new="' + escapeHtml(g.ctId) + '">＋ 新标签</button>' : '') +
-      '</div>';
-    if (!g.tabs.length) html += '<div class="ws-empty">该工作区还没有标签</div>';
-    g.tabs.forEach(function (t, i) {
-      html += '<div class="ws-row' + (t.id === activeTabId ? ' active' : '') + '" data-ws-tab="' + escapeHtml(t.id) + '">' +
-        '<span class="ws-row-no">' + g.no + '-' + (i + 1) + '</span>' +
-        '<span class="ws-row-title">' + escapeHtml(t.title || '新标签页') + '</span></div>';
-    });
-    html += '</div>';
-  });
+    '</div>' +
+    (open ? '<div class="ws-folder-body">' + wsRowsHtml(g) + '</div>' : '') +
+    '</div>';
+}
+
+function renderWorkspacePopup() {
+  const box = $('workspace-popup');
+  if (!box) return;
+  const groups = workspaceGroups();
+  const ctGroups = groups.filter(function (g) { return g.ctId; });
+  const otherGroups = groups.filter(function (g) { return !g.ctId; });
+  const ctTabCount = ctGroups.reduce(function (n, g) { return n + g.tabs.length; }, 0);
+  const rootOpen = !!wsFolderOpen.root;
+  let html = '<div class="ws-head">工作区 <span>按容器分区 · 共 ' + tabs.length + ' 个标签</span></div>';
+  html += '<div class="ws-folder ws-root">' +
+    '<div class="ws-folder-head ws-root-head" data-ws-toggle="root">' +
+      '<span class="ws-caret">' + (rootOpen ? '▾' : '▸') + '</span>' +
+      '<span class="ws-folder-icon">🗂</span>' +
+      '<span class="ws-group-name">容器分区</span>' +
+      '<span class="ws-group-count">' + ctGroups.length + ' 个分区 · ' + ctTabCount + ' 个标签</span>' +
+    '</div>' +
+    (rootOpen ? '<div class="ws-folder-body ws-root-body">' +
+      (ctGroups.length ? ctGroups.map(wsFolderHtml).join('') : '<div class="ws-empty">暂无容器分区，可在「管理容器」里新建</div>') +
+      '</div>' : '') +
+    '</div>';
+  otherGroups.forEach(function (g) { html += wsFolderHtml(g); });
   html += '<div class="ws-foot"><button class="btn btn-small" id="ws-manage">管理容器</button>' +
+    '<button class="btn btn-small" id="ws-expand">全部展开</button>' +
     '<button class="btn btn-small" id="ws-refresh">刷新</button></div>';
   box.innerHTML = html;
+  box.querySelectorAll('[data-ws-toggle]').forEach(function (el) {
+    el.addEventListener('click', function (evt) {
+      // 重绘后原节点脱离文档，必须阻止冒泡，否则全局 click 会误判为「点击外部」而关掉弹窗
+      evt.stopPropagation();
+      const key = el.getAttribute('data-ws-toggle');
+      if (key === 'root') wsFolderOpen.root = !wsFolderOpen.root;
+      else {
+        const g = key.slice(2);
+        wsFolderOpen.group[g] = !wsFolderOpen.group[g];
+      }
+      renderWorkspacePopup();
+    });
+  });
   box.querySelectorAll('[data-ws-tab]').forEach(function (el) {
     el.addEventListener('click', function () { hideWorkspacePopup(); selectTab(el.getAttribute('data-ws-tab')); });
   });
   box.querySelectorAll('[data-ws-new]').forEach(function (el) {
-    el.addEventListener('click', function () { hideWorkspacePopup(); createContainerTab(el.getAttribute('data-ws-new')); });
+    el.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      hideWorkspacePopup(); createContainerTab(el.getAttribute('data-ws-new'));
+    });
+  });
+  box.querySelectorAll('[data-ws-exit]').forEach(function (el) {
+    el.addEventListener('click', async function (evt) {
+      evt.stopPropagation();
+      await unassignContainer(el.getAttribute('data-ws-exit'));
+      renderWorkspacePopup();
+    });
   });
   const mg = $('ws-manage');
   if (mg) mg.addEventListener('click', function () { hideWorkspacePopup(); openPanel('settings'); renderSettingsCat('containers'); });
+  const ep = $('ws-expand');
+  if (ep) ep.addEventListener('click', function (evt) {
+    evt.stopPropagation();
+    const allOpen = wsFolderOpen.root && groups.every(function (g) { return !!wsFolderOpen.group[wsGroupKey(g)]; });
+    wsFolderOpen.root = !allOpen;
+    groups.forEach(function (g) { wsFolderOpen.group[wsGroupKey(g)] = !allOpen; });
+    renderWorkspacePopup();
+  });
   const rf = $('ws-refresh');
-  if (rf) rf.addEventListener('click', renderWorkspacePopup);
+  if (rf) rf.addEventListener('click', function (evt) { evt.stopPropagation(); renderWorkspacePopup(); });
 }
 
 function showWorkspacePopup() {
@@ -1149,6 +1318,12 @@ function showWorkspacePopup() {
   if (!box || !btn) return;
   if (!box.classList.contains('hidden')) { hideWorkspacePopup(); return; }
   hideTabMenu(); hideMoreMenu(); hideThemeMenu(); hideTabsDropdown(); hideHomeEngineMenu();
+  // 当前标签在容器里时，首次打开自动展开到它所在的分区，方便定位
+  const act = currentTab();
+  if (act && act.containerId && !wsFolderOpen.root) {
+    wsFolderOpen.root = true;
+    wsFolderOpen.group[act.containerId] = true;
+  }
   renderWorkspacePopup();
   box.classList.remove('hidden');
   const r = btn.getBoundingClientRect();
@@ -1722,6 +1897,8 @@ function navigateTab(id, input) {
   if (!url) return;
   tab.url = url;
   tab.isHome = false;
+  // 域名规则：下次打开该站点时自动归入记住的容器分区（在创建 webview 前完成）
+  const ruleApplied = applyContainerRuleToTab(tab);
   // 本地文件用内置网页控件（assets/viewer.html）浏览：Chromium 原生 PDF/视频/图片渲染，
   // 直接把 file://xxx.pdf 设为 webview.src 会 ERR_FAILED(-2) 毫无反应。
   const local = /^file:\/\//i.test(url) ? url : '';
@@ -1753,6 +1930,7 @@ function navigateTab(id, input) {
   renderTabs();
   updateToolbar();
   setStatus('正在加载 ' + url);
+  if (ruleApplied) showToast('容器分区', '「' + containerName(tab.containerId) + '」· 已按域名规则自动归入', 'done');
 }
 
 function createTab(url, title) {
@@ -3236,10 +3414,25 @@ function containersPaneHtml() {
     '<input id="ctn-color" type="color" value="#4c8dff" title="容器颜色"></div>' +
     '<div class="form-row" style="margin-top:10px"><button class="btn btn-small btn-primary" id="ctn-save">保存</button>' +
     '<button class="btn btn-small" id="ctn-cancel">取消</button></div></div>' : '';
+  const rules = (data.containerRules || []).map(function (r) {
+    return '<div class="ct-rule-row"><span class="ct-rule-host">' + escapeHtml(r.host) + '</span>' +
+      '<span class="ct-rule-arrow">→</span>' +
+      '<span class="ct-rule-ct">' + escapeHtml(containerName(r.containerId)) + '</span>' +
+      '<button class="btn btn-small btn-danger" data-ct-rule-del="' + escapeHtml(r.host) + '">删除</button></div>';
+  }).join('') || '<div class="empty">暂无域名规则</div>';
+  const ctOptions = (data.containers || []).map(function (c) {
+    return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>';
+  }).join('');
+  const rulesSection = '<div class="panel-section"><h3>域名分区规则</h3>' +
+    '<div class="row-meta" style="margin-bottom:10px">标签右键「移到容器」或「记住该域名」会自动记下域名；下次打开同一域名（含子域名）时自动归入该容器。规则保存在本地，重新启动仍有效。右键「取消纳入容器」会同时移除该域名的规则。</div>' +
+    '<div id="ct-rules">' + rules + '</div>' +
+    '<div class="form-row" style="margin-top:10px"><input id="ctr-host" type="text" placeholder="域名，如 baidu.com" style="flex:1;min-width:120px">' +
+    '<select id="ctr-ct">' + ctOptions + '</select>' +
+    '<button class="btn btn-small btn-primary" id="ctr-add">添加规则</button></div></div>';
   return '<div class="panel-section"><h3>容器标签</h3>' +
-    '<div class="row-meta" style="margin-bottom:10px">每个容器使用独立 session 分区，可以同时登录同一个网站的多个账号。标签右键「移到容器」可把已有标签换到别的分区，标签栏空白处右键可直接新建容器标签。</div>' +
+    '<div class="row-meta" style="margin-bottom:10px">每个容器使用独立 session 分区，可以同时登录同一个网站的多个账号。标签右键「移到容器」可把已有标签换到别的分区，标签栏空白处右键可直接新建容器标签；工作区按钮里容器分区已收纳成可展开的文件夹。</div>' +
     '<div class="form-row" style="margin-bottom:10px"><button class="btn btn-small btn-primary" id="ctn-open">＋ 新建容器</button></div>' +
-    '<div id="ctn-list">' + list + '</div></div>' + form;
+    '<div id="ctn-list">' + list + '</div></div>' + rulesSection + form;
 }
 
 function aboutPaneHtml() {
@@ -3570,11 +3763,32 @@ function bindContainersPane() {
   $('panel-body').querySelectorAll('[data-ctn-del]').forEach(function (el) {
     el.addEventListener('click', async function () {
       const id = el.getAttribute('data-ctn-del');
-      if (!await appConfirm('删除容器不会清除其已保存的 Cookie，但已有容器标签会退回主分区。继续？', { title: '删除容器' })) return;
+      if (!await appConfirm('删除容器不会清除其已保存的 Cookie，但已有容器标签会退回主分区，指向它的域名规则也会被移除。继续？', { title: '删除容器' })) return;
       const saved = await browserAPI.saveContainers((data.containers || []).filter(function (x) { return x.id !== id; }));
       data.containers = saved || [];
       renderSettingsPane();
       renderTabs();
+    });
+  });
+  const add = $('ctr-add');
+  if (add) add.addEventListener('click', async function () {
+    const raw = ($('ctr-host').value || '').trim().toLowerCase().replace(/^https?:\/\//, '')
+      .replace(/^www\./, '').split('/')[0].split('?')[0];
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw)) { setStatus('请填写有效域名，如 baidu.com'); return; }
+    const ctId = $('ctr-ct') ? $('ctr-ct').value : '';
+    if (!ctId) { setStatus('请先新建一个容器'); return; }
+    const rules = (data.containerRules || []).filter(function (r) { return r.host !== raw; });
+    rules.push({ host: raw, containerId: ctId });
+    await persistContainerRules(rules);
+    renderSettingsPane();
+    setStatus('已记住 ' + raw + ' → 「' + containerName(ctId) + '」');
+  });
+  $('panel-body').querySelectorAll('[data-ct-rule-del]').forEach(function (el) {
+    el.addEventListener('click', async function () {
+      const host = el.getAttribute('data-ct-rule-del');
+      await persistContainerRules((data.containerRules || []).filter(function (r) { return r.host !== host; }));
+      renderSettingsPane();
+      setStatus('已删除 ' + host + ' 的分区规则');
     });
   });
 }
@@ -4527,6 +4741,10 @@ function bindEvents() {
   if (browserAPI.onContainersUpdated) browserAPI.onContainersUpdated(function (c) {
     data.containers = c || []; renderTabs();
   });
+  if (browserAPI.onContainerRulesUpdated) browserAPI.onContainerRulesUpdated(function (r) {
+    data.containerRules = r || [];
+    if (currentPanel === 'settings' && settingsCat === 'containers') renderSettingsPane();
+  });
 
   // 网页内焦点时的快捷键（主进程 before-input-event 转发）
   if (browserAPI.onShortcut) browserAPI.onShortcut(handleShortcut);
@@ -4601,6 +4819,7 @@ async function init() {
   try { data.commonApps = await browserAPI.listCommonApps(); } catch (err) { data.commonApps = []; }
   if (!Array.isArray(data.scenes)) data.scenes = [];
   if (!Array.isArray(data.containers)) data.containers = [];
+  if (!Array.isArray(data.containerRules)) data.containerRules = [];
   // 从 localStorage 恢复密钥：新格式为系统加密串，旧明文格式自动读取并迁移为加密串
   try {
     const stored = localStorage.getItem('jw_vault_key');

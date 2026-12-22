@@ -21,30 +21,7 @@
   --home-glow-2: #eef6ff;
 }
 
-/* 深色主题：只切换浏览器外壳配色，网页内容仍由站点自身决定 */
-/* 深色：更柔和的蓝灰层次，避免纯黑压眼 */
-body.theme-dark {
-  --bg: #12161f;
-  --surface: #1b2230;
-  --surface-2: #242d3d;
-  --border: #34405499;
-  --text: #e9eef8;
-  --muted: #9aa8c0;
-  --accent: #7aa5ff;
-  --accent-soft: #26395c;
-  --danger: #f8837b;
-  --shadow: 0 10px 32px rgba(0, 0, 0, .40);
-  --tabbar-bg: #0f131b;
-  --tab-bg: #222b3a;
-  --tab-pinned: #2d3a4d;
-  --tab-text: #b7c4d9;
-  --btn-text: #dce5f3;
-  --title-text: #f3f7ff;
-  --home-bg: #161c28;
-  --home-glow-1: #1a2b4b;
-  --home-glow-2: #1b2440;
-  color-scheme: dark;
-}
+/* 主题：只切换浏览器外壳配色，网页内容仍由站点自身决定 */
 /* 午夜蓝：深蓝底 + 青蓝强调 */
 body.theme-midnight {
   --bg: #0d1524;
@@ -137,25 +114,18 @@ body.theme-forest {
   --home-glow-2: #eaf5e6;
   color-scheme: light;
 }
-body.theme-dark .tab-menu-item.danger:hover,
 body.theme-midnight .tab-menu-item.danger:hover,
 body.theme-violet .tab-menu-item.danger:hover { background: rgba(248, 113, 113, .12); }
-body.theme-dark .bm-special:hover,
 body.theme-midnight .bm-special:hover,
 body.theme-violet .bm-special:hover { border-color: #47628f; }
-body.theme-dark .icon-btn:hover,
-body.theme-dark .win-btn:hover,
-body.theme-dark .tab-close:hover,
 body.theme-midnight .icon-btn:hover,
 body.theme-midnight .win-btn:hover,
 body.theme-midnight .tab-close:hover,
 body.theme-violet .icon-btn:hover,
 body.theme-violet .win-btn:hover,
 body.theme-violet .tab-close:hover { background: rgba(255,255,255,.10); }
-body.theme-dark .home-apps-head h3,
 body.theme-midnight .home-apps-head h3,
 body.theme-violet .home-apps-head h3 { color: var(--title-text); }
-body.theme-dark .app-card-icon,
 body.theme-midnight .app-card-icon,
 body.theme-violet .app-card-icon { filter: saturate(.85) brightness(.9); }
 
@@ -1313,20 +1283,41 @@ webview.visible { display: inline-flex; }
   font-size: 13px; font-weight: 600;
 }
 .ws-head span { color: var(--muted); font-size: 11px; font-weight: 400; }
-.ws-group { margin-bottom: 9px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
-.ws-group-head { display: flex; align-items: center; gap: 7px; padding: 7px 9px; background: var(--surface-2); font-size: 12px; }
+/* 分区文件夹：一个大文件夹收纳所有容器分区，点击头部展开/收起 */
+.ws-folder { margin-bottom: 7px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.ws-folder-head {
+  display: flex; align-items: center; gap: 7px; padding: 8px 9px;
+  background: var(--surface-2); font-size: 12px; cursor: pointer; user-select: none;
+}
+.ws-folder-head:hover { background: var(--accent-soft); }
+.ws-root { border-color: var(--accent); }
+.ws-root-head { background: var(--accent-soft); }
+.ws-root-head .ws-group-name { color: var(--accent); }
+.ws-caret { width: 12px; flex: none; color: var(--muted); font-size: 11px; }
+.ws-folder-icon { flex: none; font-size: 13px; line-height: 1; }
+.ws-folder-body { border-top: 1px solid var(--border); }
+.ws-root-body { padding: 7px; background: var(--surface); }
+.ws-root-body .ws-folder { margin-bottom: 6px; }
+.ws-root-body .ws-folder:last-child { margin-bottom: 0; }
 .ws-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.ws-group-no { color: var(--muted); font-size: 11px; }
-.ws-group-name { font-weight: 600; flex: 1; }
-.ws-group-count { color: var(--muted); font-size: 11px; }
-.ws-add { border: none; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
+.ws-group-no { color: var(--muted); font-size: 11px; flex: none; }
+.ws-group-name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-group-count { color: var(--muted); font-size: 11px; flex: none; }
+.ws-add { border: none; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; flex: none; }
 .ws-add:hover { text-decoration: underline; }
 .ws-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-size: 12px; cursor: pointer; border-top: 1px solid var(--border); }
+.ws-row:first-child { border-top: none; }
 .ws-row:hover { background: var(--accent-soft); }
 .ws-row.active { color: var(--accent); font-weight: 600; }
 .ws-row-no { color: var(--muted); font-size: 11px; min-width: 34px; flex: none; }
 .ws-row-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-empty { padding: 8px 9px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); }
+.ws-exit {
+  flex: none; width: 20px; height: 20px; padding: 0; line-height: 1;
+  border: 1px solid var(--border); border-radius: 5px;
+  background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer;
+}
+.ws-exit:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.ws-empty { padding: 8px 9px; color: var(--muted); font-size: 11px; }
 .ws-foot { display: flex; gap: 6px; padding-top: 4px; }
 .ws-foot .btn { flex: 1; font-size: 12px; }
 .ct-badge {
@@ -1334,6 +1325,16 @@ webview.visible { display: inline-flex; }
   background: var(--surface-2); border-radius: 4px;
   padding: 1px 4px; margin-right: 4px; flex: none;
 }
+/* 设置 → 容器标签：域名分区规则 */
+.ct-rule-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 9px; margin-bottom: 6px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
+  font-size: 12px;
+}
+.ct-rule-host { font-weight: 600; word-break: break-all; }
+.ct-rule-arrow { color: var(--muted); }
+.ct-rule-ct { flex: 1; color: var(--accent); }
 
 /* ── 主题选择 ── */
 .theme-menu { width: 228px; padding: 6px; }
@@ -1360,8 +1361,7 @@ webview.visible { display: inline-flex; }
 .home-eng-chip.manage { border-style: dashed; }
 .home-search { height: 52px; border-radius: 26px; }
 .home-search:focus-within { box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow); }
-.home-search-icon { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; margin-left: 18px; flex: none; }
-.home-search input { padding: 0 12px; font-size: 14px; }
+.home-search input { padding: 0 12px 0 22px; font-size: 14px; }
 .home-search button.home-search-go {
   width: 38px; height: 38px; margin: 6px; padding: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;

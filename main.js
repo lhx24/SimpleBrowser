@@ -63,7 +63,7 @@ const DEFAULT_SEARCH_ENGINES = [
   { id: 'bing', name: '必应搜索', short: '必应', url: 'https://www.bing.com/search?q=%s' }
 ];
 
-const THEMES = ['light', 'dark', 'midnight', 'sepia', 'forest', 'violet'];
+const THEMES = ['light', 'midnight', 'sepia', 'forest', 'violet'];
 
 function sanitizeSearchEngines(list) {
   const arr = (Array.isArray(list) ? list : []).slice(0, 12).map(function (e, i) {
@@ -145,6 +145,19 @@ const DEFAULT_CONTAINERS = [
   { id: 'ct-shopping', name: '购物', color: '#38bd8a' }
 ];
 
+// 域名 → 容器 的自动分区规则：下次打开同域名（含子域名）时自动归入对应容器
+function sanitizeContainerRules(list) {
+  const seen = {};
+  return (Array.isArray(list) ? list : []).slice(0, 100).map(function (r) {
+    if (!r || typeof r !== 'object') return null;
+    const host = String(r.host || '').trim().toLowerCase().replace(/^www\./, '').slice(0, 120);
+    const containerId = String(r.containerId || '').slice(0, 40);
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) || !containerId || seen[host]) return null;
+    seen[host] = true;
+    return { host: host, containerId: containerId };
+  }).filter(Boolean);
+}
+
 // 统一搜索可直接启动的系统常用程序
 const COMMON_APPS = [
   { id: 'sys-notepad', name: '记事本', cmd: 'notepad.exe' },
@@ -183,7 +196,8 @@ function defaultState() {
     userscriptValues: {},
     favicons: {},
     scenes: [],
-    containers: JSON.parse(JSON.stringify(DEFAULT_CONTAINERS))
+    containers: JSON.parse(JSON.stringify(DEFAULT_CONTAINERS)),
+    containerRules: []
   };
 }
 
@@ -210,6 +224,18 @@ function parseState(raw) {
   }
   settings.searchEngines = engines;
   if (!engines.some(function (e) { return e.id === settings.searchEngine; })) settings.searchEngine = engines[0].id;
+  const containers = (Array.isArray(raw.containers) && raw.containers.length)
+    ? raw.containers.slice(0, 20).map(function (c, i) {
+        return {
+          id: String(c.id || ('ct-' + i)).slice(0, 40),
+          name: String(c.name || ('容器' + (i + 1))).slice(0, 40),
+          color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#4c8dff'
+        };
+      })
+    : JSON.parse(JSON.stringify(DEFAULT_CONTAINERS));
+  const containerRules = sanitizeContainerRules(raw.containerRules).filter(function (r) {
+    return containers.some(function (c) { return c.id === r.containerId; });
+  });
   return {
     settings: settings,
     bookmarks: normalizeBookmarks(raw.bookmarks),
@@ -224,15 +250,8 @@ function parseState(raw) {
     session: (raw.session && typeof raw.session === 'object') ? raw.session : null,
     faviconFailures: (raw.faviconFailures && typeof raw.faviconFailures === 'object') ? raw.faviconFailures : {},
     scenes: Array.isArray(raw.scenes) ? raw.scenes.slice(0, 40) : [],
-    containers: (Array.isArray(raw.containers) && raw.containers.length)
-      ? raw.containers.slice(0, 20).map(function (c, i) {
-          return {
-            id: String(c.id || ('ct-' + i)).slice(0, 40),
-            name: String(c.name || ('容器' + (i + 1))).slice(0, 40),
-            color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#4c8dff'
-          };
-        })
-      : JSON.parse(JSON.stringify(DEFAULT_CONTAINERS))
+    containers: containers,
+    containerRules: containerRules
   };
 }
 
@@ -1311,7 +1330,8 @@ function registerIpc() {
       favicons: state.favicons || {},
       session: state.session || null,
       scenes: state.scenes || [],
-      containers: state.containers || []
+      containers: state.containers || [],
+      containerRules: state.containerRules || []
     };
   });
 
@@ -1816,9 +1836,24 @@ function registerIpc() {
         color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#4c8dff'
       };
     });
+    // 删除容器时，清掉指向它的域名规则，避免下次打开又被分进不存在的容器
+    state.containerRules = (state.containerRules || []).filter(function (r) {
+      return state.containers.some(function (c) { return c.id === r.containerId; });
+    });
     saveState();
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('containers-updated', state.containers);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('containers-updated', state.containers);
+      mainWindow.webContents.send('container-rules-updated', state.containerRules);
+    }
     return state.containers;
+  });
+  ipcMain.handle('save-container-rules', function (evt, list) {
+    state.containerRules = sanitizeContainerRules(list).filter(function (r) {
+      return (state.containers || []).some(function (c) { return c.id === r.containerId; });
+    });
+    saveState();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('container-rules-updated', state.containerRules);
+    return state.containerRules;
   });
 
   // 重命名网址或文件夹
