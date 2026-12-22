@@ -9,7 +9,7 @@ const { pathToFileURL, fileURLToPath } = require('url');
 const { decodePng, stitchVertical } = require('./lib/png-stitch');
 const { writeMjpegAvi } = require('./lib/avi-mjpeg');
 
-// 固定用户数据目录：无论以开发方式（electron.exe .）还是独立发行版（简网.exe）启动，
+// 固定用户数据目录：无论以开发方式（electron.exe .）还是独立发行版（SimpleWeb.exe）启动，
 // 收藏 / 历史 / 密码 / 扩展 / 脚本都读写同一份 AppData\Roaming\w-browser，不会因改名丢数据
 try { app.setPath('userData', path.join(app.getPath('appData'), 'w-browser')); }
 catch (err) { /* 忽略：使用 Electron 默认目录 */ }
@@ -50,7 +50,7 @@ if (!gotSingleInstanceLock) {
 }
 
 // Windows 任务栏分组、「固定到任务栏」、托盘通知都依赖稳定的 AppUserModelID
-if (process.platform === 'win32') app.setAppUserModelId('JianWang.Browser');
+if (process.platform === 'win32') app.setAppUserModelId('SimpleWeb.Browser');
 
 // 在无 GPU / 远程桌面等环境下使用软件渲染，避免 GPU 进程崩溃
 app.disableHardwareAcceleration();
@@ -708,16 +708,16 @@ function applyVaultKey(key) {
 
 /* ---------------- 默认浏览器：Windows 注册 + 外部链接传入 ---------------- */
 
-const APP_CLIENT_KEY = 'JianWang';
+const APP_CLIENT_KEY = 'SimpleWeb';
 const APP_CLIENT_NAME = '简网';
-const APP_URL_PROGID = 'JianWangURL';
+const APP_URL_PROGID = 'SimpleWebURL';
 
 function appLaunchCommand() {
   const appArg = isPackagedApp() ? '' : '"' + __dirname + '" ';
   return '"' + process.execPath + '" ' + appArg + '"%1"';
 }
 
-// 写 HKCU 注册表（不需要管理员），让「简网」出现在 Windows 默认应用列表
+// 写 HKCU 注册表（不需要管理员），让 SimpleWeb 出现在 Windows 默认应用列表
 function regAdd(key, valueName, value, type) {
   const args = ['add', key];
   if (valueName === null) args.push('/ve');
@@ -735,7 +735,7 @@ function registerDefaultBrowserCapabilities() {
   try {
     regAdd(base, null, APP_CLIENT_NAME);
     regAdd(cap, 'ApplicationName', APP_CLIENT_NAME);
-    regAdd(cap, 'ApplicationDescription', '简网浏览器');
+    regAdd(cap, 'ApplicationDescription', 'SimpleWeb Browser');
     regAdd(cap, 'ApplicationIcon', process.execPath + ',0');
     regAdd(cap + '\\URLAssociations', 'http', APP_URL_PROGID);
     regAdd(cap + '\\URLAssociations', 'https', APP_URL_PROGID);
@@ -745,7 +745,7 @@ function registerDefaultBrowserCapabilities() {
     regAdd(base + '\\InstallInfo', 'IconsVisible', '1', 'REG_DWORD');
     regAdd('HKCU\\Software\\RegisteredApplications', APP_CLIENT_NAME,
       'Software\\Clients\\StartMenuInternet\\' + APP_CLIENT_KEY + '\\Capabilities');
-    regAdd('HKCU\\Software\\Classes\\' + APP_URL_PROGID, null, '简网 网页文档');
+    regAdd('HKCU\\Software\\Classes\\' + APP_URL_PROGID, null, 'SimpleWeb 网页文档');
     regAdd('HKCU\\Software\\Classes\\' + APP_URL_PROGID + '\\shell\\open\\command', null, cmd);
     return true;
   } catch (err) {
@@ -1365,7 +1365,7 @@ function registerIpc() {
   ipcMain.handle('set-default-browser', async function () {
     const registered = registerDefaultBrowserCapabilities();
     try {
-      // Win11 可直接定位到「简网」的默认关联设置页；Win10 会回退到默认应用页
+      // Win11 可直接定位到 SimpleWeb 的默认关联设置页；Win10 会回退到默认应用页
       await shell.openExternal('ms-settings:defaultapps?registeredAppUser=' + encodeURIComponent(APP_CLIENT_NAME));
     } catch (err) {
       console.error('[default-browser] 打开系统设置失败：', err.message);
@@ -1615,7 +1615,7 @@ function registerIpc() {
     });
     if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
     try {
-      const payload = { app: 'JianWang', version: 1, exportedAt: Date.now(), data: state };
+      const payload = { app: 'SimpleWeb', version: 1, exportedAt: Date.now(), data: state };
       fs.mkdirSync(path.dirname(res.filePath), { recursive: true });
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf8');
       notifySaved('数据已导出', res.filePath, '（含收藏、历史、脚本、图标与加密后的密码）');
@@ -2697,7 +2697,7 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-function quitJianwang() {
+function quitApp() {
   isQuitting = true;
   app.quit();
 }
@@ -2717,7 +2717,7 @@ function buildTrayMenu() {
       click: function (item) { setTraySetting('autoLaunch', item.checked); }
     },
     { type: 'separator' },
-    { label: '退出简网', click: quitJianwang }
+    { label: '退出简网', click: quitApp }
   ]);
 }
 

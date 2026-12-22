@@ -8,8 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const DIST = path.join(__dirname, '..', 'dist', 'JianWang');
-const EXE = path.join(DIST, 'JianWang.exe');
+const DIST = path.join(__dirname, '..', 'dist', 'SimpleWeb');
+const EXE = path.join(DIST, 'SimpleWeb.exe');
 const DESKTOP = path.join(process.env.USERPROFILE || os.homedir(), 'Desktop');
 const LNK = path.join(DESKTOP, '\u7b80\u7f51.lnk'); // 简网.lnk
 

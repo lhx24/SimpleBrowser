@@ -9,8 +9,8 @@
     "build": "node tools/make-icon.js && node tools/build-dist.js",
     "shortcut": "node tools/make-shortcut.js"
   },
-  "author": "simple-viewer contributors",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "linhongxiang",
+  "license": "CC-BY-NC-4.0",
   "homepage": "https://gitee.com/linhx24/simple-viewer",
   "repository": {
     "type": "git",

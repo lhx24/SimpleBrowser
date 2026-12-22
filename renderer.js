@@ -3245,13 +3245,12 @@ function containersPaneHtml() {
 function aboutPaneHtml() {
   return '<div class="panel-section"><h3>产品信息</h3>' +
     '<div class="about-card"><div class="about-logo">简</div>' +
-    '<div><div class="about-name">简网 <span>JianWang</span></div>' +
-    '<div class="row-meta">轻量桌面浏览器 · 这是产品名称，不是作者姓名</div></div></div>' +
+    '<div><div class="about-name">简网 <span>SimpleWeb</span></div></div></div>' +
     '<div class="about-grid">' +
     '<div>版本</div><div id="about-ver">读取中…</div>' +
     '<div>内核</div><div id="about-core">读取中…</div>' +
     '<div>运行平台</div><div id="about-platform">Windows</div>' +
-    '<div>版权方</div><div>本仓库所有者（Gitee: linhx24）</div>' +
+    '<div>作者</div><div>linhongxiang（Gitee: linhx24）</div>' +
     '</div></div>' +
     '<div class="panel-section"><h3>Git 地址</h3>' +
     '<div class="about-git">' + escapeHtml(PROJECT_GIT_URL) + '</div>' +
@@ -3260,8 +3259,8 @@ function aboutPaneHtml() {
     '<button class="btn btn-small" id="about-copy-git">复制地址</button></div>' +
     '<div class="row-meta" style="margin-top:8px">源码、问题反馈与更新都在该仓库；仓库内不含任何个人数据。</div></div>' +
     '<div class="panel-section"><h3>许可证</h3>' +
-    '<div class="about-license">PolyForm Noncommercial License 1.0.0 · 禁止商业使用</div>' +
-    '<div class="row-meta" style="margin-top:6px">允许非商业的学习、研究、修改与分发；任何商业用途（企业内部使用、SaaS / 收费服务、二次售卖、集成进盈利产品等）均须版权方单独书面授权。该协议不属于 OSI 认证的开源许可证。</div>' +
+    '<div class="about-license">CC BY-NC 4.0 · 署名-非商业性使用</div>' +
+    '<div class="row-meta" style="margin-top:6px">在保留署名、许可链接与修改说明的前提下，允许为非商业目的复制、修改与分发；不得以商业利益或金钱报酬为主要目的使用。商用须取得作者 linhongxiang 单独书面授权。该协议不属于 OSI 认证的开源许可证。</div>' +
     '<div class="row-actions" style="margin-top:8px"><button class="btn btn-small" id="about-open-license">查看完整协议</button></div></div>' +
     '<div class="panel-section"><h3>数据与隐私</h3>' +
     '<div class="row-meta">收藏、历史、下载记录、密码、Cookie、会话与 favicon 缓存均存放在 %APPDATA%\\w-browser\\wbrowser-data.json，不在仓库内，也不随软件发布。</div></div>';

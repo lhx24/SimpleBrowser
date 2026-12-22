@@ -1,9 +1,9 @@
 'use strict';
 /*
- * 构建「独立发行版」：dist/JianWang/JianWang.exe
+ * 构建「独立发行版」：dist/SimpleWeb/SimpleWeb.exe
  *  - 首次运行从 node_modules/electron/dist 复制运行时并把 electron.exe 改名
  *  - 每次运行把应用源码同步到 resources/app
- *  - 用 rcedit 改写 exe 的图标与版本信息（任务管理器「进程」页显示「简网浏览器」）
+ *  - 用 rcedit 改写 exe 的图标与版本信息（任务管理器「进程」页显示「SimpleWeb 浏览器」）
  *  - 文件名用 ASCII 避免中文路径在快捷方式/工具链里的编码问题；显示名由版本资源提供
  * 用法：node tools/build-dist.js
  */
@@ -13,9 +13,9 @@ const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.join(__dirname, '..');
-const DIST = path.join(ROOT, 'dist', 'JianWang');
+const DIST = path.join(ROOT, 'dist', 'SimpleWeb');
 const APP = path.join(DIST, 'resources', 'app');
-const EXE = path.join(DIST, 'JianWang.exe');
+const EXE = path.join(DIST, 'SimpleWeb.exe');
 const RUNTIME = path.join(ROOT, 'node_modules', 'electron', 'dist');
 
 // LICENSE / README 随发行版一起分发，满足非商业许可证「再分发须保留完整协议」的要求
@@ -24,14 +24,14 @@ const FILES = ['main.js', 'preload.js', 'renderer.js', 'webview-preload.js',
 const DIRS = ['assets', 'scripts', 'lib'];
 
 const versionStrings = {
-  FileDescription: '简网浏览器',
-  ProductName: '简网',
-  CompanyName: '简网',
-  InternalName: 'JianWang',
-  OriginalFilename: 'JianWang.exe',
+  FileDescription: 'SimpleWeb Browser',
+  ProductName: 'SimpleWeb',
+  CompanyName: 'linhongxiang',
+  InternalName: 'SimpleWeb',
+  OriginalFilename: 'SimpleWeb.exe',
   FileVersion: '1.0.0.0',
   ProductVersion: '1.0.0.0',
-  LegalCopyright: 'Copyright (C) 2026 simple-viewer contributors'
+  LegalCopyright: 'Copyright (C) 2026 linhongxiang'
 };
 
 function copyDir(src, dst) {
@@ -49,7 +49,7 @@ async function main() {
     console.log('[dist] 首次构建，复制 Electron 运行时…');
     fs.mkdirSync(DIST, { recursive: true });
     copyDir(RUNTIME, DIST);
-    fs.renameSync(path.join(DIST, 'electron.exe'), path.join(DIST, 'JianWang.exe'));
+    fs.renameSync(path.join(DIST, 'electron.exe'), path.join(DIST, 'SimpleWeb.exe'));
     const asar = path.join(DIST, 'resources', 'default_app.asar');
     if (fs.existsSync(asar)) fs.unlinkSync(asar);
   }
