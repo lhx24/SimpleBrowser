@@ -2007,6 +2007,15 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.handle('app-info', function () {
+    return {
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+      platform: process.platform
+    };
+  });
+
   ipcMain.handle('clear-downloads', function () {
     state.downloads = [];
     saveState();

@@ -9,8 +9,9 @@
     "build": "node tools/make-icon.js && node tools/build-dist.js",
     "shortcut": "node tools/make-shortcut.js"
   },
-  "author": "WorkBuddy",
-  "license": "MIT",
+  "author": "simple-viewer contributors",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "homepage": "https://gitee.com/linhx24/simple-viewer",
   "repository": {
     "type": "git",
     "url": "https://gitee.com/linhx24/simple-viewer.git"

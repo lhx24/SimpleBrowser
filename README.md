@@ -2,6 +2,9 @@
 
 一个基于 Electron / Chromium 的轻量桌面浏览器，主打「一个窗口里把网页、程序、脚本、场景组织在一起」。
 
+> 项目地址：https://gitee.com/linhx24/simple-viewer.git
+> 「简网 / JianWang」是**产品名称**，不是作者姓名；版权方与授权条款见 [LICENSE](LICENSE)。
+
 - 运行环境：Windows（无边框窗口 + 托盘），Node.js 18+，Electron 33 / Chromium 130
 - 界面：原生 HTML/CSS/JS，无前端框架；渲染层与主进程通过 `contextBridge` 隔离通信
 - 定位：个人效率浏览器，不是通用浏览器内核发行版
@@ -80,9 +83,9 @@ tools/               图标生成、发行版构建、桌面快捷方式脚本
 配套措施：
 - `.gitignore` 采用**白名单策略**：默认忽略一切，只显式放行源码与文档。新增源码文件需要在 `.gitignore` 中放行才会被提交。
 - `tools/make-shortcut.js` 使用 `USERPROFILE` / `os.homedir()` 动态取桌面路径，不写死用户名。
-- 开源前请用 `git ls-files` 复核实际入库清单，并用 `git log -p` 确认历史提交中没有敏感内容。
+- 提交前请用 `git ls-files` 复核实际入库清单，并用 `git log -p` 确认历史提交中没有敏感内容。
 
-## 开源上传清单
+## 源码上传清单
 
 提交前建议执行：
 
@@ -103,4 +106,13 @@ git check-ignore -v <文件>   # 排查某个文件为何被忽略
 
 ## 许可证
 
-[MIT](LICENSE)
+本项目采用 **[PolyForm Noncommercial License 1.0.0](LICENSE)**（非商业许可证），完整法律文本见 [LICENSE](LICENSE)，官方地址 <https://polyformproject.org/licenses/noncommercial/1.0.0>。
+
+| | 说明 |
+| --- | --- |
+| 允许 | 个人学习/研究/实验/测试、私人娱乐、业余项目；慈善、教育、公共研究、公共安全或健康、环保组织及政府机构的使用；非商业前提下复制、修改、分发 |
+| 禁止 | **任何商业用途**：企业内部使用、SaaS 或收费服务、二次售卖、集成进盈利产品、用于公司经营获利 |
+| 商用授权 | 商业权利由版权方保留，须另行取得版权方书面授权 |
+| 再分发 | 必须完整保留 LICENSE 文件 |
+
+注意：该许可证不属于 OSI 认证的开源许可证，因此本项目是「源码可见、仅供非商业使用」，而非自由开源软件。GPL / MIT / Apache 等常见协议都**允许**商业使用，不能满足本项目的要求，故未选用。

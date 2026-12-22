@@ -1136,3 +1136,35 @@ webview.visible { display: inline-flex; }
 .ca-form .form-row { margin-bottom: 8px; }
 .ca-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
+/* ── 设置：关于 ── */
+.about-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface-2);
+}
+.about-logo {
+  width: 46px; height: 46px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; background: var(--accent); color: #fff;
+  font-size: 22px; font-weight: 700;
+}
+.about-name { font-size: 17px; font-weight: 700; color: var(--title-text); }
+.about-name span { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.about-grid {
+  display: grid; grid-template-columns: 86px 1fr;
+  gap: 7px 10px; font-size: 12px;
+}
+.about-grid > div:nth-child(odd) { color: var(--muted); }
+.about-grid > div:nth-child(even) { color: var(--text); word-break: break-all; }
+.about-git {
+  padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-2); color: var(--accent);
+  font-size: 12px; word-break: break-all; user-select: text;
+}
+.about-license {
+  padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 600;
+}
+

@@ -7,6 +7,10 @@ const SEARCH_ENGINES = {
   bing: 'https://www.bing.com/search?q=%s'
 };
 
+// 项目 Git 地址（设置 → 关于、三点菜单「关于简网」共用）
+const PROJECT_GIT_URL = 'https://gitee.com/linhx24/simple-viewer.git';
+const PROJECT_GIT_PAGE = 'https://gitee.com/linhx24/simple-viewer';
+
 let data = {
   settings: {},
   bookmarks: [],
@@ -955,7 +959,8 @@ function showMoreMenu() {
     '<div class="tab-menu-item" data-more="print">🖨 打印当前网页<span class="more-menu-state">Ctrl+P</span></div>' +
     '<div class="tab-menu-sep"></div>' +
     '<div class="tab-menu-item" data-more="search">🔍 统一搜索<span class="more-menu-state">Ctrl+F</span></div>' +
-    '<div class="tab-menu-item" data-more="settings">⚙ 设置</div>';
+    '<div class="tab-menu-item" data-more="settings">⚙ 设置</div>' +
+    '<div class="tab-menu-item" data-more="about">ℹ 关于简网</div>';
   box.classList.remove('hidden');
   const r = btn.getBoundingClientRect();
   placeFloating(box, r.right - (box.offsetWidth || 218), r.bottom + 4);
@@ -970,6 +975,7 @@ function showMoreMenu() {
       else if (act === 'print') printCurrentPage();
       else if (act === 'search') openCmdPalette();
       else if (act === 'settings') openPanel('settings');
+      else if (act === 'about') openAboutPanel();
     });
   });
 }
@@ -2785,7 +2791,8 @@ const SETTINGS_CATS = [
   { key: 'scenes', label: '场景工作台' },
   { key: 'containers', label: '容器标签' },
   { key: 'system', label: '系统' },
-  { key: 'ext', label: '脚本与扩展' }
+  { key: 'ext', label: '脚本与扩展' },
+  { key: 'about', label: '关于' }
 ];
 let settingsCat = 'general';
 
@@ -2982,7 +2989,67 @@ function containersPaneHtml() {
     '<div id="ctn-list">' + list + '</div></div>' + form;
 }
 
+function aboutPaneHtml() {
+  return '<div class="panel-section"><h3>产品信息</h3>' +
+    '<div class="about-card"><div class="about-logo">简</div>' +
+    '<div><div class="about-name">简网 <span>JianWang</span></div>' +
+    '<div class="row-meta">轻量桌面浏览器 · 这是产品名称，不是作者姓名</div></div></div>' +
+    '<div class="about-grid">' +
+    '<div>版本</div><div id="about-ver">读取中…</div>' +
+    '<div>内核</div><div id="about-core">读取中…</div>' +
+    '<div>运行平台</div><div id="about-platform">Windows</div>' +
+    '<div>版权方</div><div>本仓库所有者（Gitee: linhx24）</div>' +
+    '</div></div>' +
+    '<div class="panel-section"><h3>Git 地址</h3>' +
+    '<div class="about-git">' + escapeHtml(PROJECT_GIT_URL) + '</div>' +
+    '<div class="row-actions" style="margin-top:8px">' +
+    '<button class="btn btn-small btn-primary" id="about-open-git">打开仓库</button>' +
+    '<button class="btn btn-small" id="about-copy-git">复制地址</button></div>' +
+    '<div class="row-meta" style="margin-top:8px">源码、问题反馈与更新都在该仓库；仓库内不含任何个人数据。</div></div>' +
+    '<div class="panel-section"><h3>许可证</h3>' +
+    '<div class="about-license">PolyForm Noncommercial License 1.0.0 · 禁止商业使用</div>' +
+    '<div class="row-meta" style="margin-top:6px">允许非商业的学习、研究、修改与分发；任何商业用途（企业内部使用、SaaS / 收费服务、二次售卖、集成进盈利产品等）均须版权方单独书面授权。该协议不属于 OSI 认证的开源许可证。</div>' +
+    '<div class="row-actions" style="margin-top:8px"><button class="btn btn-small" id="about-open-license">查看完整协议</button></div></div>' +
+    '<div class="panel-section"><h3>数据与隐私</h3>' +
+    '<div class="row-meta">收藏、历史、下载记录、密码、Cookie、会话与 favicon 缓存均存放在 %APPDATA%\\w-browser\\wbrowser-data.json，不在仓库内，也不随软件发布。</div></div>';
+}
+
+function bindAboutPane() {
+  const og = $('about-open-git');
+  if (og) og.addEventListener('click', function () { browserAPI.openExternal(PROJECT_GIT_PAGE); });
+  const cg = $('about-copy-git');
+  if (cg) cg.addEventListener('click', function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(PROJECT_GIT_URL).catch(function () {});
+    setStatus('已复制 Git 地址');
+  });
+  const ol = $('about-open-license');
+  if (ol) ol.addEventListener('click', function () { browserAPI.openExternal(PROJECT_GIT_PAGE + '/blob/master/LICENSE'); });
+  browserAPI.getAppInfo().then(function (info) {
+    if (!info || !$('about-ver')) return;
+    $('about-ver').textContent = 'v' + (info.version || '1.0.0');
+    $('about-core').textContent = 'Electron ' + (info.electron || '33') + ' / Chromium ' + (info.chrome || '130');
+    $('about-platform').textContent = info.platform === 'win32' ? 'Windows' : (info.platform || 'Windows');
+  }).catch(function () {
+    if ($('about-ver')) $('about-ver').textContent = 'v1.0.0';
+    if ($('about-core')) $('about-core').textContent = 'Electron 33 / Chromium 130';
+  });
+  // 启动阶段主进程繁忙时 IPC 可能稍慢，兜底避免一直显示「读取中…」
+  setTimeout(function () {
+    const v = $('about-ver');
+    if (!v || v.textContent !== '读取中…') return;
+    v.textContent = 'v1.0.0';
+    if ($('about-core')) $('about-core').textContent = 'Electron 33 / Chromium 130';
+  }, 2000);
+}
+
+function openAboutPanel() {
+  openPanel('settings');
+  settingsCat = 'about';
+  renderSettingsPane();
+}
+
 function settingsPaneHtml(cat) {
+  if (cat === 'about') return aboutPaneHtml();
   if (cat === 'scenes') return scenesPaneHtml();
   if (cat === 'apps') return appsPaneHtml();
   if (cat === 'containers') return containersPaneHtml();
@@ -3210,6 +3277,7 @@ function bindSettingsPane() {
   if (openExt) openExt.addEventListener('click', function () { openPanel('extensions'); });
   const openUs = $('open-userscripts-panel');
   if (openUs) openUs.addEventListener('click', function () { openPanel('userscripts'); });
+  if (settingsCat === 'about') bindAboutPane();
 
   const exBtn = $('data-export');
   if (exBtn) exBtn.addEventListener('click', async function () {

@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   removePassword: function (id) { return ipcRenderer.invoke('remove-password', id); },
   showItemInFolder: function (filePath) { return ipcRenderer.invoke('show-item-in-folder', filePath); },
   openExternal: function (url) { return ipcRenderer.invoke('open-external', url); },
+  getAppInfo: function () { return ipcRenderer.invoke('app-info'); },
   clearDownloads: function () { return ipcRenderer.invoke('clear-downloads'); },
   cancelDownload: function (id) { return ipcRenderer.invoke('cancel-download', id); },
   chooseDownloadDir: function () { return ipcRenderer.invoke('choose-download-dir'); },

@@ -18,8 +18,9 @@ const APP = path.join(DIST, 'resources', 'app');
 const EXE = path.join(DIST, 'JianWang.exe');
 const RUNTIME = path.join(ROOT, 'node_modules', 'electron', 'dist');
 
+// LICENSE / README 随发行版一起分发，满足非商业许可证「再分发须保留完整协议」的要求
 const FILES = ['main.js', 'preload.js', 'renderer.js', 'webview-preload.js',
-  'index.html', 'styles.css', 'package.json'];
+  'index.html', 'styles.css', 'package.json', 'LICENSE', 'README.md'];
 const DIRS = ['assets', 'scripts', 'lib'];
 
 const versionStrings = {
@@ -30,7 +31,7 @@ const versionStrings = {
   OriginalFilename: 'JianWang.exe',
   FileVersion: '1.0.0.0',
   ProductVersion: '1.0.0.0',
-  LegalCopyright: 'Copyright (C) 2026 JianWang'
+  LegalCopyright: 'Copyright (C) 2026 simple-viewer contributors'
 };
 
 function copyDir(src, dst) {
@@ -60,6 +61,7 @@ async function main() {
     if (fs.existsSync(src)) copyDir(src, path.join(APP, d));
   }
   console.log('[dist] 已同步应用源码到 resources/app');
+  fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(DIST, 'LICENSE'));
 
   const rceditModule = path.join(__dirname, 'rcedit', 'node_modules', 'rcedit', 'lib', 'rcedit.js');
   if (!fs.existsSync(rceditModule)) throw new Error('缺少 rcedit，请先运行：npm install --prefix tools/rcedit rcedit');
