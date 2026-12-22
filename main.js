@@ -1022,13 +1022,16 @@ function userscriptList() {
   return (state.userscripts || []).map(userscriptMeta);
 }
 
-function userscriptsForUrl(url) {
+function userscriptsForUrl(url, opts) {
+  // includeDisabled：用户点「立即执行」时，即使脚本处于停用状态也允许临时跑一次
+  const includeDisabled = !!(opts && opts.includeDisabled);
   return (state.userscripts || []).filter(function (e) {
-    return e.enabled !== false && userscriptMatchesUrl(e, url);
+    return (includeDisabled || e.enabled !== false) && userscriptMatchesUrl(e, url);
   }).map(function (e) {
     return {
       id: e.id, name: e.name, version: e.version || '',
       namespace: e.namespace || '', description: e.description || '',
+      enabled: e.enabled !== false,
       runAt: e.runAt || 'document-end', grants: e.grants || [],
       manual: !!e.manual, metaStr: e.metaStr || '', source: e.source || ''
     };
@@ -1531,7 +1534,7 @@ function registerIpc() {
     saveState();
     return userscriptList();
   });
-  ipcMain.handle('get-userscripts-for', function (evt, url) { return userscriptsForUrl(url); });
+  ipcMain.handle('get-userscripts-for', function (evt, url, opts) { return userscriptsForUrl(url, opts); });
   // GM_* 数据持久化
   ipcMain.handle('us-value-get', function (evt, id, key, def) {
     const store = userscriptStore(id);

@@ -1282,6 +1282,8 @@ webview.visible { display: inline-flex; }
   color: var(--tab-text); cursor: pointer; user-select: none; flex: 0 0 auto;
 }
 .ct-folder:hover { background: var(--surface-2); }
+.ct-folder.drag-target { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--ct-color, var(--accent)); }
+.tab-dragging { opacity: .45; }
 .ct-folder.active { background: var(--surface); color: var(--text); box-shadow: 0 -1px 6px rgba(0,0,0,.05); }
 .ct-folder-icon { flex: none; font-size: 13px; line-height: 1; }
 .ct-folder-name {

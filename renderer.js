@@ -766,7 +766,7 @@ function renderTabs() {
     const ct = tab.containerId ? (data.containers || []).find(function (c) { return c.id === tab.containerId; }) : null;
     const ctStyle = ct ? ' style="--ct-color:' + escapeHtml(ct.color) + '"' : '';
     const ctName = ct ? '（' + ct.name + '容器）' : '';
-    html.push('<div class="' + cls + '"' + ctStyle + ' data-id="' + tab.id + '" title="' +
+    html.push('<div class="' + cls + '"' + ctStyle + ' draggable="true" data-id="' + tab.id + '" title="' +
       escapeHtml(title + ctName + (tab.incognito ? '（无痕）' : '')) + '（右键打开标签菜单）">' +
       icon +
       (tab.pinned
@@ -779,6 +779,28 @@ function renderTabs() {
   $('tabs').innerHTML = html.join('');
   hideCtFolderMenu();
   scheduleSessionSave();
+}
+
+// 把标签纳入容器：右键菜单和「拖到容器文件夹」共用
+async function moveTabToContainer(tabId, ctId) {
+  const target = getTab(tabId);
+  if (!target || !ctId) return;
+  if (target.containerId === ctId) { setStatus('该标签已在这个容器里'); return; }
+  const ct = (data.containers || []).find(function (c) { return c.id === ctId; });
+  const ctName = ct ? ct.name : ctId;
+  target.containerId = ctId;
+  target.partition = 'persist:jw-ct-' + ctId;
+  target.incognito = false;
+  // 迁移到新分区必须重建 webview
+  if (target.webview) { target.webview.remove(); target.webview = null; target.webviewReady = false; }
+  if (target.url) navigateTab(tabId, target.url);
+  else renderTabs();
+  setStatus('已移到容器「' + ctName + '」，使用独立登录分区');
+  // 移入即记住该域名，下次打开同域名自动归入同一容器
+  if (/^https?:\/\//i.test(target.url || '')) {
+    const ok = await rememberDomainRule(target.url, ctId);
+    if (ok) showToast('容器分区', '已记住 ' + hostOfUrl(target.url) + ' → 「' + ctName + '」', 'done');
+  }
 }
 
 // 批量关闭标签：移除 webview、修正 activeTabId，再刷新显示
@@ -879,25 +901,7 @@ function showTabMenu(id, x, y) {
       } else if (act === 'record-video') {
         if (browserAPI.recordPageVideo) browserAPI.recordPageVideo();
       } else if (act.indexOf('ct:') === 0) {
-        const ctId = act.slice(3);
-        const target = getTab(targetId);
-        if (target) {
-          const ct = (data.containers || []).find(function (c) { return c.id === ctId; });
-          target.containerId = ctId;
-          target.partition = 'persist:jw-ct-' + ctId;
-          target.incognito = false;
-          // 迁移到新分区必须重建 webview
-          if (target.webview) { target.webview.remove(); target.webview = null; target.webviewReady = false; }
-          if (target.url) navigateTab(targetId, target.url);
-          else renderTabs();
-          setStatus('已移到容器「' + (ct ? ct.name : ctId) + '」，使用独立登录分区');
-          // 把当前域名记为分区标准，下次再打开该站点自动归入此容器
-          if (/^https?:\/\//i.test(target.url || '') && browserAPI.saveContainerRules) {
-            rememberDomainRule(target.url, ctId).then(function (ok) {
-              if (ok) showToast('容器分区', '已记住 ' + hostOfUrl(target.url) + ' → 「' + (ct ? ct.name : ctId) + '」', 'done');
-            });
-          }
-        }
+        moveTabToContainer(targetId, act.slice(3));
       } else if (act === 'ct-exit') {
         unassignContainer(targetId);
       } else if (act === 'close-others') {
@@ -1407,10 +1411,10 @@ async function showUsMenu() {
   if (!/^https?:\/\//i.test(url)) url = (tab && tab.url) || '';
   let hits = [];
   if (/^https?:\/\//i.test(url)) {
-    try { hits = (await browserAPI.getUserscriptsFor(url)) || []; } catch (err) { hits = []; }
+    try { hits = (await browserAPI.getUserscriptsFor(url, { includeDisabled: true })) || []; } catch (err) { hits = []; }
   }
   const hitIds = {};
-  hits.forEach(function (h) { if (!h.manual) hitIds[h.id] = true; });
+  hits.forEach(function (h) { if (!h.manual && h.enabled !== false) hitIds[h.id] = true; });
 
   box.innerHTML =
     '<div class="us-menu-head"><span>用户脚本</span><span>' + items.length + ' 个</span></div>' +
@@ -1421,7 +1425,8 @@ async function showUsMenu() {
       return '<div class="us-menu-row' + (s.enabled ? '' : ' us-menu-off') + '">' +
         '<span class="us-menu-name" title="' + escapeHtml(s.name) + '">' + escapeHtml(s.name) + '</span>' +
         (s.manual ? '<span class="us-menu-manual">手动</span>'
-          : (hitIds[s.id] ? '<span class="us-menu-hit">生效中</span>' : '')) +
+          : (hitIds[s.id] ? '<span class="us-menu-hit">生效中</span>'
+            : (hits.some(function (h) { return h.id === s.id; }) ? '<span class="us-menu-off">已停用</span>' : ''))) +
         '<button class="us-menu-switch" data-us-menu-run="' + escapeHtml(s.id) + '" title="在当前网页立即执行">▶</button>' +
         '<button class="us-menu-switch" data-us-menu-toggle="' + escapeHtml(s.id) + '">' +
         (s.enabled ? '停用' : '启用') + '</button></div>';
@@ -1701,7 +1706,8 @@ async function runUserscriptsOnActiveTab(onlyId) {
   if (!/^https?:\/\//i.test(url)) url = tab.url || '';
   if (!/^https?:\/\//i.test(url)) { showToast('用户脚本', '当前标签不是网页', ''); return 0; }
   let scripts;
-  try { scripts = (await browserAPI.getUserscriptsFor(url)) || []; }
+  // 手动点「执行」时把停用的脚本也算进来，避免明明装了脚本却提示「没有匹配的脚本」
+  try { scripts = (await browserAPI.getUserscriptsFor(url, { includeDisabled: true })) || []; }
   catch (err) { scripts = []; }
   if (onlyId) scripts = scripts.filter(function (s) { return s.id === onlyId; });
   if (!scripts.length) { showToast('用户脚本', '当前网页没有匹配的脚本', ''); return 0; }
@@ -1716,7 +1722,7 @@ async function runUserscriptsOnActiveTab(onlyId) {
       console.error('[简网用户脚本] 手动执行失败：' + s.name, err);
     }
   }
-  showToast('用户脚本', '已在当前网页执行 ' + n + ' 个脚本', 'done');
+  showToast('用户脚本', '已在当前网页执行 ' + n + ' 个脚本' + (scripts.some(function (s) { return s.enabled === false; }) ? '（含已停用脚本）' : ''), 'done');
   setStatus('已手动执行 ' + n + ' 个用户脚本');
   return n;
 }
@@ -4087,7 +4093,10 @@ function renderUserscriptsPanel() {
     '</div>' +
     '<div id="us-form-host">' + usFormHtml() + '</div>' +
     '<div id="us-list"><div class="empty">正在读取…</div></div>' +
-    '</div>';
+    '</div>' +
+    '<div class="panel-section"><h3>脚本模板库</h3>' +
+    '<div class="row-meta" style="margin-bottom:10px">这里只是可安装的脚本配置。点「安装」后会变成普通用户脚本，可以启用、停用、编辑或删除；不写死在浏览器代码里。</div>' +
+    '<div id="us-templates"></div></div>';
 
   $('us-back').addEventListener('click', function () { openPanel('settings'); });
 
@@ -4150,6 +4159,7 @@ function renderUserscriptsPanel() {
     if (!box) return;
     if (!items.length) {
       box.innerHTML = '<div class="empty">还没有用户脚本，点「＋ 安装本地脚本」选择 .user.js 文件，或直接把文件拖进窗口</div>';
+      renderScriptTemplates(items);
       return;
     }
     box.innerHTML = items.map(function (e) {
@@ -4205,6 +4215,35 @@ function renderUserscriptsPanel() {
         if (!await appConfirm('删除这个用户脚本？它的 GM 存储数据也会一并清除。')) return;
         paintUsList(await browserAPI.removeUserscript(btn.getAttribute('data-us-remove')) || []);
         setStatus('脚本已删除');
+      });
+    });
+    renderScriptTemplates(items);
+  }
+
+  function renderScriptTemplates(items) {
+    const host = $('us-templates');
+    if (!host) return;
+    const templates = (typeof SCRIPT_TEMPLATES !== 'undefined' && Array.isArray(SCRIPT_TEMPLATES)) ? SCRIPT_TEMPLATES : [];
+    if (!templates.length) { host.innerHTML = '<div class="empty">模板配置为空</div>'; return; }
+    host.innerHTML = templates.map(function (t) {
+      const installed = (items || []).some(function (e) { return e.name === t.name; });
+      return '<div class="list-row">' +
+        '<div class="row-title us-tpl-name">' + escapeHtml(t.name) + '</div>' +
+        '<div class="row-meta">' + escapeHtml(t.description || '') + '</div>' +
+        '<div class="row-actions">' +
+        (installed
+          ? '<button class="btn btn-small" disabled>已安装</button>'
+          : '<button class="btn btn-small btn-primary" data-us-tpl="' + escapeHtml(t.id) + '">安装此脚本</button>') +
+        '</div></div>';
+    }).join('');
+    host.querySelectorAll('[data-us-tpl]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const t = templates.find(function (x) { return x.id === btn.getAttribute('data-us-tpl'); });
+        if (!t) return;
+        const r = await browserAPI.addUserscript(t.source);
+        if (r && r.ok) setStatus('模板脚本「' + r.name + '」已安装，刷新网页后生效');
+        else setStatus((r && r.error) || '安装模板脚本失败');
+        paintUsList(r && r.items ? r.items : (await browserAPI.listUserscripts()) || []);
       });
     });
   }
@@ -4358,7 +4397,7 @@ function bindEvents() {
       if (folderSelector && el.matches(folderSelector)) {
         const r = el.getBoundingClientRect();
         const ratio = (evt.clientX - r.left) / (r.width || 1);
-        if (ratio > 0.2 && ratio < 0.8) { // 中间区域：拖入该文件夹
+        if (ratio > 0.12 && ratio < 0.88) { // 中间大部分区域：拖入该文件夹（边缘仍可排序）
           el.classList.add('drag-into');
           spec = { parentId: id, beforeId: '' };
           return;
@@ -4490,6 +4529,46 @@ function bindEvents() {
 
   document.addEventListener('keydown', function (evt) {
     if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); hideThemeMenu(); hideCtFolderMenu(); closeFindBar(); }
+  });
+
+  // 把标签（含首页标签）拖到容器文件夹上，即纳入该容器并记住域名
+  let tabDragId = null;
+  $('tabs').addEventListener('dragstart', function (evt) {
+    const tabEl = evt.target.closest && evt.target.closest('.tab[data-id]');
+    if (!tabEl || !evt.dataTransfer || (evt.target.closest && evt.target.closest('[data-close]'))) return;
+    tabDragId = tabEl.getAttribute('data-id');
+    evt.dataTransfer.effectAllowed = 'move';
+    try { evt.dataTransfer.setData('text/plain', 'simpleweb-tab:' + tabDragId); } catch (e) { /* 忽略 */ }
+    tabEl.classList.add('tab-dragging');
+  });
+  $('tabs').addEventListener('dragover', function (evt) {
+    if (!tabDragId) return;
+    const folder = evt.target.closest && evt.target.closest('.ct-folder');
+    $('tabs').querySelectorAll('.ct-folder.drag-target').forEach(function (el) { el.classList.remove('drag-target'); });
+    if (!folder) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move';
+    folder.classList.add('drag-target');
+  });
+  $('tabs').addEventListener('drop', function (evt) {
+    if (!tabDragId) return;
+    const folder = evt.target.closest && evt.target.closest('.ct-folder');
+    if (!folder) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    const id = tabDragId;
+    tabDragId = null;
+    $('tabs').querySelectorAll('.drag-target, .tab-dragging').forEach(function (el) {
+      el.classList.remove('drag-target', 'tab-dragging');
+    });
+    moveTabToContainer(id, folder.getAttribute('data-ct-folder'));
+  });
+  $('tabs').addEventListener('dragend', function () {
+    tabDragId = null;
+    $('tabs').querySelectorAll('.drag-target, .tab-dragging').forEach(function (el) {
+      el.classList.remove('drag-target', 'tab-dragging');
+    });
   });
 
   $('tabs').addEventListener('click', function (evt) {
@@ -4796,10 +4875,12 @@ function bindEvents() {
 
   document.addEventListener('dragover', function (evt) {
     if (!evt.dataTransfer) return;
+    if (bmDraggingId || document.querySelector('.tab-dragging')) return; // 应用内排序，保持 move 效果
     evt.preventDefault();
     evt.dataTransfer.dropEffect = 'copy';
   });
   document.addEventListener('drop', async function (evt) {
+    if (bmDraggingId || document.querySelector('.tab-dragging')) return; // 应用内拖拽由各自区域处理
     const dt = evt.dataTransfer;
     if (!dt) return;
     const files = dt.files ? Array.prototype.slice.call(dt.files) : [];

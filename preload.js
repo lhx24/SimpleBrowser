@@ -58,7 +58,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   setUserscriptManual: function (id, manual) { return ipcRenderer.invoke('set-userscript-manual', id, manual); },
   updateUserscript: function (spec) { return ipcRenderer.invoke('update-userscript', spec); },
   removeUserscript: function (id) { return ipcRenderer.invoke('remove-userscript', id); },
-  getUserscriptsFor: function (url) { return ipcRenderer.invoke('get-userscripts-for', url); },
+  getUserscriptsFor: function (url, opts) { return ipcRenderer.invoke('get-userscripts-for', url, opts); },
   getUserscriptValues: function (id) { return ipcRenderer.invoke('us-value-all', id); },
   // 密码保险库（用户 key + AES 加密）
   vaultStatus: function () { return ipcRenderer.invoke('vault-status'); },

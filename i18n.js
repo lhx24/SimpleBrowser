@@ -261,6 +261,12 @@ const I18N = (function () {
     '请填写场景名称': 'Enter a scene name',
     '删除这个场景？': 'Delete this scene?',
     '已就绪': 'is ready',
+    '脚本模板库': 'Script templates',
+    '安装此脚本': 'Install script',
+    '已安装': 'Installed',
+    '这里只是可安装的脚本配置。点': 'These are installable script configs. Click',
+    '后会变成普通用户脚本，可以启用、停用、编辑或删除；不写死在浏览器代码里。': 'to install as a normal userscript that can be enabled, disabled, edited or removed; nothing is hardcoded in the browser.',
+    '当前网页没有匹配的脚本': 'No matching script on this page',
 
     // 容器
     '容器怎么用': 'How containers work',
@@ -433,7 +439,7 @@ const I18N = (function () {
   };
   const SKIP_CLASSES = {
     'tab-menu-head': 1, 'row-title': 1, 'ws-row-title': 1, 'ct-rule-host': 1,
-    'ct-folder-name': 1, 'tabs-dd-name': 1, 'ct-folder-title-name': 1,
+    'ct-folder-name': 1, 'tabs-dd-name': 1, 'ct-folder-title-name': 1, 'us-tpl-name': 1,
     'ct-rule-ct': 1, 'app-card': 1, 'site-card': 1
   };
   const ATTRS = ['title', 'placeholder', 'aria-label'];
