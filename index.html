@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; connect-src 'self' https:;">
+  <title>简网</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="window">
+    <div class="tabbar">
+      <div class="tabs" id="tabs"></div>
+      <button class="icon-btn new-tab" id="new-tab" title="新建标签页 (Ctrl+T)">+</button>
+      <div class="ext-bar" id="ext-bar"></div>
+      <button class="icon-btn us-bar-btn hidden" id="us-bar-btn" title="用户脚本快捷入口">JS</button>
+      <button class="icon-btn tabs-more" id="tabs-more" title="展开全部标签页">⋯</button>
+      <div class="tabbar-spacer win-drag"></div>
+      <div class="win-controls">
+        <button class="win-btn" id="win-minimize" title="最小化">─</button>
+        <button class="win-btn" id="win-maximize" title="最大化/还原">□</button>
+        <button class="win-btn win-close" id="win-close" title="关闭">×</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="tool-btn" id="btn-back" title="返回 (Alt+←)">
+        <svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-forward" title="前进 (Alt+→)">
+        <svg viewBox="0 0 24 24"><path d="M8.5 4.5 16 12l-7.5 7.5"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-reload" title="刷新 (Ctrl+R)">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.1M20 5v6h-6"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-home" title="回到首页" aria-label="回到首页">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20h13V9.5M9.5 20v-6h5v6"/></svg>
+      </button>
+
+      <div class="address-wrap">
+        <input id="address" class="address" type="text" placeholder="搜索或输入网址" spellcheck="false" autocomplete="off">
+        <button id="btn-go" class="go-btn" title="前往" aria-label="前往">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12h14m0 0-5.5-5.5M18.5 12 13 17.5"/></svg>
+        </button>
+        <button class="address-star" id="btn-star" title="收藏当前网页">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>
+        </button>
+      </div>
+
+      <div class="toolbar-spacer"></div>
+
+      <button class="tool-btn" id="btn-downloads" title="下载" aria-label="下载">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11m0 0 4-4m-4 4-4-4M4 17.5v1.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-history" title="历史" aria-label="历史">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3.2 2"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-settings" title="设置" aria-label="设置">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h4m4 0h8"/><circle cx="14" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+      </button>
+    </div>
+
+    <div class="bookmarkbar">
+      <button class="bm-special" id="btn-bookmarks" title="收藏管理">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>收藏
+      </button>
+      <span class="bm-divider"></span>
+      <div class="bm-items" id="bm-items"></div>
+      <button class="icon-btn bm-more" id="bm-more" title="展开全部收藏（右键收藏项可管理）">⋯</button>
+    </div>
+
+    <div class="main">
+      <div class="homepage" id="homepage">
+        <div class="home-inner">
+          <div class="home-hero">
+            <div class="home-title">简网</div>
+            <div class="home-search">
+              <input id="home-search-input" type="text" placeholder="搜索百度 / 必应，或输入网址" spellcheck="false">
+              <button id="home-search-btn">搜索</button>
+            </div>
+          </div>
+          <div class="home-apps" id="home-apps"></div>
+          <div class="home-categories" id="home-categories"></div>
+        </div>
+      </div>
+
+      <div class="webviews" id="webviews"></div>
+
+      <aside class="panel hidden" id="panel">
+        <div class="panel-head">
+          <h2 id="panel-title">面板</h2>
+          <div class="panel-head-actions">
+            <button class="icon-btn panel-save hidden" id="panel-save" title="保存设置">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v6h7V4M8 20v-6h8v6"/></svg>
+            </button>
+            <button class="icon-btn" id="panel-close" title="关闭">×</button>
+          </div>
+        </div>
+        <div class="panel-body" id="panel-body"></div>
+      </aside>
+    </div>
+
+    <div class="statusbar">
+      <span id="status-text">就绪</span>
+      <span class="status-right" id="status-right"></span>
+    </div>
+  </div>
+
+  <div class="bm-dropdown hidden" id="bm-dropdown"></div>
+  <div class="tab-menu hidden" id="tab-menu"></div>
+  <div class="tab-menu hidden" id="bm-menu"></div>
+  <div class="tabs-dropdown hidden" id="tabs-dropdown"></div>
+  <div class="tabs-dropdown hidden" id="bm-more-dropdown"></div>
+  <div class="tabs-dropdown us-menu hidden" id="us-bar-menu"></div>
+  <div class="ext-popup hidden" id="ext-popup">
+    <div class="ext-popup-head"><span id="ext-popup-title">扩展</span><button id="ext-popup-close" title="关闭">×</button></div>
+    <webview id="ext-popup-view" partition="persist:wbrowser" nodeintegration="false" allowpopups="true"></webview>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <div class="cmd-mask hidden" id="cmd-mask">
+    <div class="cmd-box">
+      <input id="cmd-input" type="text" placeholder="搜索命令、程序、网页关键字，或输入网址…" autocomplete="off" spellcheck="false">
+      <div class="cmd-list" id="cmd-list"></div>
+      <div class="cmd-hint">Ctrl+F 打开 · ↑↓ 选择 · Enter 打开 · Esc 关闭</div>
+    </div>
+  </div>
+
+  <div class="modal-mask hidden" id="modal-mask">
+    <div class="modal-box">
+      <button class="modal-x" id="modal-x" type="button" title="关闭" aria-label="关闭">×</button>
+      <div class="modal-title" id="modal-title">提示</div>
+      <div class="modal-msg" id="modal-msg"></div>
+      <input class="modal-input hidden" id="modal-input" type="text" spellcheck="false" autocomplete="off">
+      <div class="modal-actions">
+        <button class="btn" id="modal-cancel">取消</button>
+        <button class="btn btn-primary" id="modal-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

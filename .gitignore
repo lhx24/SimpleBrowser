@@ -1,0 +1,49 @@
+# 简网 · 开源上传白名单
+# 策略：默认忽略一切，只显式放行需要开源的源码与文档。
+# 这样以后新增的本机数据、日志、构建产物都不会被误提交。
+*
+
+# 根目录：文档与依赖清单
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/package.json
+!/package-lock.json
+
+# 根目录：应用源码
+!/*.js
+!/index.html
+!/styles.css
+
+# 目录：先放行目录本身，再放行其中的内容
+!/assets/
+!/assets/**
+!/lib/
+!/lib/**
+!/scripts/
+!/scripts/**
+!/tools/
+!/tools/**
+!/tools/rcedit/
+!/tools/rcedit/package.json
+!/tools/rcedit/package-lock.json
+
+# 显式排除：即使落在已放行的目录内也不上传
+# 设计画布工作文件
+assets/*.miora
+# 桌面快捷方式（内含本机绝对路径）
+*.lnk
+*.lnk.bak
+# 运行/探针日志（含本机绝对路径）
+*.log
+*.tmp
+*.bak
+# 用户数据文件（收藏/历史/密码/会话）
+wbrowser-data.json*
+*.avi
+
+# 依赖与构建产物：体积大、含 Chromium 二进制与本机路径
+node_modules/
+tools/rcedit/node_modules/
+dist/

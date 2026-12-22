@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简网 · 本地文件浏览</title>
+<style>
+  :root { --bg:#0f141c; --panel:#1a2330; --line:#2b3a4e; --text:#e7eef8; --muted:#8fa1b8; --accent:#4c8dff; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin:0; background:var(--bg); color:var(--text); overflow:hidden;
+         font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  #bar { height:46px; display:flex; align-items:center; gap:9px; padding:0 14px;
+         background:var(--panel); border-bottom:1px solid var(--line); }
+  #name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:52%; }
+  #kind { color:var(--muted); font-size:11px; border:1px solid var(--line); border-radius:5px; padding:2px 7px; white-space:nowrap; }
+  .sp { flex:1; }
+  button { background:#24344b; color:var(--text); border:1px solid var(--line); border-radius:6px;
+           padding:5px 11px; cursor:pointer; font-size:12px; white-space:nowrap; }
+  button:hover { background:#31476a; }
+  #stage { position:absolute; top:46px; left:0; right:0; bottom:0; overflow:auto;
+           display:flex; align-items:center; justify-content:center; background:#0b1017; }
+  #stage.fit img.media { max-width:100%; max-height:100%; object-fit:contain; }
+  #stage.raw { display:block; }
+  #stage.raw img.media { max-width:none; max-height:none; }
+  img.media { display:block; box-shadow:0 6px 30px rgba(0,0,0,.45); }
+  .checker { background-color:#151c27;
+    background-image:linear-gradient(45deg,#1e2836 25%,transparent 25%),linear-gradient(-45deg,#1e2836 25%,transparent 25%),
+      linear-gradient(45deg,transparent 75%,#1e2836 75%),linear-gradient(-45deg,transparent 75%,#1e2836 75%);
+    background-size:20px 20px; background-position:0 0,0 10px,10px -10px,-10px 0; padding:16px; }
+  video, audio, embed, iframe { display:block; width:100%; height:100%; border:0; background:#0b1017; }
+  audio { height:auto; margin:auto; width:min(560px,90%); }
+  #card { max-width:520px; padding:28px; text-align:center; }
+  #card h2 { font-size:17px; margin:0 0 10px; }
+  #card p { color:var(--muted); font-size:13px; margin:0 0 18px; word-break:break-all; }
+  #tip { position:absolute; left:0; right:0; bottom:0; padding:9px 14px; font-size:12px;
+         color:var(--muted); background:rgba(15,20,30,.92); border-top:1px solid var(--line); display:none; }
+  #tip a { color:var(--accent); cursor:pointer; }
+</style>
+</head>
+<body>
+  <div id="bar">
+    <span id="name">本地文件</span>
+    <span id="kind">文件</span>
+    <span class="sp"></span>
+    <button id="btn-fit" type="button" hidden>适应窗口</button>
+    <button id="btn-copy" type="button">复制路径</button>
+    <button id="btn-folder" type="button">在文件夹中显示</button>
+    <button id="btn-open" type="button">用系统程序打开</button>
+  </div>
+  <div id="stage" class="fit"></div>
+  <div id="tip"></div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var src = params.get('src') || '';
+  var stage = document.getElementById('stage');
+  var nameEl = document.getElementById('name');
+  var kindEl = document.getElementById('kind');
+  var tip = document.getElementById('tip');
+
+  function fileName(u) {
+    var s = String(u || '').split('#')[0].split('?')[0];
+    var parts = s.split('/');
+    var n = parts[parts.length - 1] || '本地文件';
+    try { return decodeURIComponent(n); } catch (e) { return n; }
+  }
+  function extOf(n) { var m = /\.([a-z0-9]+)$/i.exec(n || ''); return m ? m[1].toLowerCase() : ''; }
+  function showTip(html) { tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; }
+  function el(tag, attrs) {
+    var e = document.createElement(tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  var name = fileName(src);
+  var ext = extOf(name);
+  var path = '';
+  try { path = decodeURIComponent(String(src).replace(/^file:\/\/\//i, '')); } catch (e) { path = src; }
+  nameEl.textContent = name;
+  nameEl.title = path;
+
+  var IMG = ['png','jpg','jpeg','gif','webp','bmp','ico','avif','svg'];
+  var VIDEO = ['mp4','webm','ogv','m4v','mov'];
+  var AUDIO = ['mp3','wav','flac','aac','m4a','ogg','opus'];
+  var TEXT = ['txt','md','json','xml','log','csv','css','js','ts','ini','yaml','yml','sql','py','cpp','h','java','sh','bat','conf'];
+  var kind = '文件';
+
+  if (IMG.indexOf(ext) !== -1) {
+    kind = '图片';
+    var box = el('div', { 'class': 'checker' });
+    var img = el('img', { 'class': 'media', 'src': src, 'alt': name });
+    img.addEventListener('error', function () {
+      showTip('图片无法显示（格式不受支持或文件损坏）。可 <a id="lnk-open">用系统程序打开</a>。');
+      bindLnk();
+    });
+    box.appendChild(img); stage.appendChild(box);
+    var fitBtn = document.getElementById('btn-fit');
+    fitBtn.hidden = false;
+    fitBtn.addEventListener('click', function () {
+      var raw = stage.classList.toggle('raw');
+      stage.classList.toggle('fit', !raw);
+      fitBtn.textContent = raw ? '适应窗口' : '原始尺寸';
+      if (raw) stage.style.display = 'block'; else stage.style.display = '';
+    });
+  } else if (VIDEO.indexOf(ext) !== -1) {
+    kind = '视频';
+    var v = el('video', { 'controls': '', 'autoplay': '', 'playsinline': '', 'src': src });
+    v.addEventListener('error', function () {
+      showTip('该视频编码不受内置播放器支持（如 HEVC / MKV / AVI）。可 <a id="lnk-open">用系统程序打开</a>。');
+      bindLnk();
+    });
+    stage.appendChild(v);
+  } else if (AUDIO.indexOf(ext) !== -1) {
+    kind = '音频';
+    var a = el('audio', { 'controls': '', 'autoplay': '', 'src': src });
+    a.addEventListener('error', function () { showTip('音频解码失败，可改用系统程序打开。'); });
+    stage.appendChild(a);
+  } else if (ext === 'pdf') {
+    kind = 'PDF 文档';
+    var emb = el('embed', { 'type': 'application/pdf', 'src': src, 'title': name });
+    emb.addEventListener('error', function () { showTip('PDF 预览不可用，可 <a id="lnk-open">用系统程序打开</a>。'); bindLnk(); });
+    stage.appendChild(emb);
+    setTimeout(function () {
+      showTip('若此处空白或显示异常，可 <a id="lnk-open">用系统程序打开</a>。');
+      bindLnk();
+    }, 1800);
+  } else if (TEXT.indexOf(ext) !== -1) {
+    kind = '文本';
+    var fr = el('iframe', { 'src': src, 'title': name });
+    fr.style.background = '#111823';
+    stage.appendChild(fr);
+  } else {
+    kind = ext ? ext.toUpperCase() + ' 文件' : '文件';
+    var card = el('div', { 'id': 'card' });
+    card.innerHTML = '<h2>暂不支持在浏览器内预览</h2><p>' + escapeHtml(path) + '</p>';
+    var ob = el('button', { 'type': 'button' });
+    ob.textContent = '用系统程序打开';
+    ob.addEventListener('click', openExternal);
+    card.appendChild(ob);
+    stage.appendChild(card);
+  }
+  kindEl.textContent = kind;
+  document.title = name + ' · 简网';
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function bindLnk() { var a = document.getElementById('lnk-open'); if (a) a.addEventListener('click', openExternal); }
+  function bridge() { return window.__jianwangViewer || null; }
+  function openExternal() {
+    var b = bridge();
+    if (b && b.openExternal) b.openExternal(src);
+    else window.open(src, '_blank');
+  }
+  document.getElementById('btn-open').addEventListener('click', openExternal);
+  document.getElementById('btn-folder').addEventListener('click', function () {
+    var b = bridge(); if (b && b.showInFolder) b.showInFolder(src);
+  });
+  document.getElementById('btn-copy').addEventListener('click', function () {
+    var b = bridge();
+    if (b && b.copyText) b.copyText(path);
+    else if (navigator.clipboard) navigator.clipboard.writeText(path);
+    var btn = document.getElementById('btn-copy');
+    btn.textContent = '已复制'; setTimeout(function () { btn.textContent = '复制路径'; }, 1200);
+  });
+})();
+</script>
+</body>
+</html>
