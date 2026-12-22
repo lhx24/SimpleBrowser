@@ -1273,59 +1273,37 @@ webview.visible { display: inline-flex; }
 .find-nav:hover { background: var(--accent-soft); color: var(--accent); }
 .find-close { margin-left: 4px; }
 
-/* ── 容器工作区 ── */
-.ws-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.workspace-popup {
-  position: fixed; z-index: 830; width: 330px; max-height: calc(100vh - 90px);
-  overflow: auto; padding: 10px;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 12px; box-shadow: var(--shadow);
+/* ── 容器收纳：标签栏里的容器文件夹（和收藏夹文件夹一样点开选标签） ── */
+.ct-folder {
+  min-width: 112px; max-width: 180px; height: 34px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 9px; border-radius: 9px 9px 0 0;
+  background: var(--tab-bg); border-top: 2px solid var(--ct-color, var(--accent));
+  color: var(--tab-text); cursor: pointer; user-select: none; flex: 0 0 auto;
 }
-.workspace-popup.hidden { display: none; }
-.ws-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 2px 4px 10px; margin-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px; font-weight: 600;
+.ct-folder:hover { background: var(--surface-2); }
+.ct-folder.active { background: var(--surface); color: var(--text); box-shadow: 0 -1px 6px rgba(0,0,0,.05); }
+.ct-folder-icon { flex: none; font-size: 13px; line-height: 1; }
+.ct-folder-name {
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; font-weight: 600;
 }
-.ws-head span { color: var(--muted); font-size: 11px; font-weight: 400; }
-/* 分区文件夹：一个大文件夹收纳所有容器分区，点击头部展开/收起 */
-.ws-folder { margin-bottom: 7px; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
-.ws-folder-head {
-  display: flex; align-items: center; gap: 7px; padding: 8px 9px;
-  background: var(--surface-2); font-size: 12px; cursor: pointer; user-select: none;
+.ct-folder.active .ct-folder-name { color: var(--ct-color, var(--accent)); }
+.ct-folder-count {
+  flex: none; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 9px; background: var(--ct-color, var(--accent));
+  color: #fff; font-size: 10px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
 }
-.ws-folder-head:hover { background: var(--accent-soft); }
-.ws-root { border-color: var(--accent); }
-.ws-root-head { background: var(--accent-soft); }
-.ws-root-head .ws-group-name { color: var(--accent); }
-.ws-caret { width: 12px; flex: none; color: var(--muted); font-size: 11px; }
-.ws-folder-icon { flex: none; font-size: 13px; line-height: 1; }
-.ws-folder-body { border-top: 1px solid var(--border); }
-.ws-root-body { padding: 7px; background: var(--surface); }
-.ws-root-body .ws-folder { margin-bottom: 6px; }
-.ws-root-body .ws-folder:last-child { margin-bottom: 0; }
-.ws-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.ws-group-no { color: var(--muted); font-size: 11px; flex: none; }
-.ws-group-name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-group-count { color: var(--muted); font-size: 11px; flex: none; }
-.ws-add { border: none; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; flex: none; }
-.ws-add:hover { text-decoration: underline; }
-.ws-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; font-size: 12px; cursor: pointer; border-top: 1px solid var(--border); }
-.ws-row:first-child { border-top: none; }
-.ws-row:hover { background: var(--accent-soft); }
-.ws-row.active { color: var(--accent); font-weight: 600; }
-.ws-row-no { color: var(--muted); font-size: 11px; min-width: 34px; flex: none; }
-.ws-row-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-exit {
+.ct-folder-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.ct-folder-exit {
   flex: none; width: 20px; height: 20px; padding: 0; line-height: 1;
   border: 1px solid var(--border); border-radius: 5px;
   background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer;
 }
-.ws-exit:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
-.ws-empty { padding: 8px 9px; color: var(--muted); font-size: 11px; }
-.ws-foot { display: flex; gap: 6px; padding-top: 4px; }
-.ws-foot .btn { flex: 1; font-size: 12px; }
+.ct-folder-exit:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.ct-folder-foot { display: flex; gap: 6px; padding: 8px 4px 2px; margin-top: 4px; border-top: 1px solid var(--border); }
+.ct-folder-foot .btn { flex: 1; font-size: 11px; }
 /* 设置 → 容器标签：使用步骤 */
 .ct-guide {
   padding: 10px 12px; margin-bottom: 12px;
