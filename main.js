@@ -60,7 +60,9 @@ app.commandLine.appendSwitch('no-sandbox');
 
 const DEFAULT_SEARCH_ENGINES = [
   { id: 'baidu', name: '百度搜索', short: '百度', url: 'https://www.baidu.com/s?wd=%s' },
-  { id: 'bing', name: '必应搜索', short: '必应', url: 'https://www.bing.com/search?q=%s' }
+  { id: 'bing', name: '必应搜索', short: '必应', url: 'https://www.bing.com/search?q=%s' },
+  { id: 'google', name: 'Google 搜索', short: 'Google', url: 'https://www.google.com/search?q=%s' },
+  { id: 'duckduckgo', name: 'DuckDuckGo', short: 'Duck', url: 'https://duckduckgo.com/?q=%s' }
 ];
 
 const THEMES = ['light', 'midnight', 'sepia', 'forest', 'violet'];
@@ -85,9 +87,11 @@ const DEFAULT_SETTINGS = {
   searchEngine: 'baidu',
   customSearchUrl: 'https://www.baidu.com/s?wd=%s',
   searchEngines: JSON.parse(JSON.stringify(DEFAULT_SEARCH_ENGINES)),
+  intlEnginesMigrated: false,
   blockAds: false,
   allowPrivateRequests: false,
   theme: 'light',
+  language: 'zh',
   privacyMode: false,
   customApps: [],
   downloadDir: '',
@@ -213,6 +217,7 @@ function parseState(raw) {
   settings.blockAds = false;
   settings.allowPrivateRequests = !!settings.allowPrivateRequests;
   settings.theme = THEMES.indexOf(settings.theme) !== -1 ? settings.theme : 'light';
+  settings.language = settings.language === 'en' ? 'en' : 'zh';
   settings.privacyMode = !!settings.privacyMode;
   settings.customApps = sanitizeCustomApps(settings.customApps);
   // 兼容旧版只有 customSearchUrl 的数据：迁移成一条自定义引擎
@@ -223,6 +228,14 @@ function parseState(raw) {
     engines = engines.concat([{ id: 'custom', name: '自定义搜索', short: '自定义', url: legacy }]);
   }
   settings.searchEngines = engines;
+  // 老版本只有百度/必应，升级时补上两个国际引擎（只补一次，用户之后删掉不再加回来）
+  if (!settings.intlEnginesMigrated) {
+    DEFAULT_SEARCH_ENGINES.slice(2).forEach(function (def) {
+      if (engines.length >= 12) return;
+      if (!engines.some(function (e) { return e.id === def.id; })) engines.push(JSON.parse(JSON.stringify(def)));
+    });
+    settings.intlEnginesMigrated = true;
+  }
   if (!engines.some(function (e) { return e.id === settings.searchEngine; })) settings.searchEngine = engines[0].id;
   const containers = (Array.isArray(raw.containers) && raw.containers.length)
     ? raw.containers.slice(0, 20).map(function (c, i) {
@@ -1617,6 +1630,7 @@ function registerIpc() {
       state.settings.searchEngine = state.settings.searchEngines[0].id;
     }
     state.settings.theme = THEMES.indexOf(state.settings.theme) !== -1 ? state.settings.theme : 'light';
+    state.settings.language = state.settings.language === 'en' ? 'en' : 'zh';
     saveState();
     applyRequestBlocker();
     ensureDir(getDownloadsDir());

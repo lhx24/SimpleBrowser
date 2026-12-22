@@ -4,7 +4,9 @@ const $ = function (id) { return document.getElementById(id); };
 
 const SEARCH_ENGINES = {
   baidu: 'https://www.baidu.com/s?wd=%s',
-  bing: 'https://www.bing.com/search?q=%s'
+  bing: 'https://www.bing.com/search?q=%s',
+  google: 'https://www.google.com/search?q=%s',
+  duckduckgo: 'https://duckduckgo.com/?q=%s'
 };
 
 // 项目 Git 地址（设置 → 关于、三点菜单「关于简网」共用）
@@ -61,8 +63,11 @@ function formatSize(bytes) {
   return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
 }
 
+// 外壳文案翻译：中文模式原样返回，中文版行为不变
+function tr(text) { return I18N.tr(text); }
+
 function setStatus(text) {
-  $('status-text').textContent = text || '就绪';
+  $('status-text').textContent = tr(text || '就绪');
 }
 
 /* ---------------- 网站图标（favicon） ---------------- */
@@ -198,13 +203,13 @@ function appPrompt(message, defaultValue, options) {
   options = options || {};
   return new Promise(function (resolve) {
     modalResolve = resolve;
-    $('modal-title').textContent = options.title || '输入';
-    $('modal-msg').textContent = message || '';
+    $('modal-title').textContent = tr(options.title || '输入');
+    $('modal-msg').textContent = tr(message || '');
     const input = $('modal-input');
     input.classList.remove('hidden');
     input.type = options.password ? 'password' : 'text';
     input.value = defaultValue == null ? '' : defaultValue;
-    $('modal-ok').textContent = options.okText || '确定';
+    $('modal-ok').textContent = tr(options.okText || '确定');
     $('modal-cancel').style.display = '';
     $('modal-mask').classList.remove('hidden');
     setTimeout(function () { input.focus(); input.select(); }, 30);
@@ -216,10 +221,10 @@ function appConfirm(message, options) {
   options = options || {};
   return new Promise(function (resolve) {
     modalResolve = resolve;
-    $('modal-title').textContent = options.title || '确认';
-    $('modal-msg').textContent = message || '';
+    $('modal-title').textContent = tr(options.title || '确认');
+    $('modal-msg').textContent = tr(message || '');
     $('modal-input').classList.add('hidden');
-    $('modal-ok').textContent = options.okText || '确定';
+    $('modal-ok').textContent = tr(options.okText || '确定');
     $('modal-cancel').style.display = '';
     $('modal-mask').classList.remove('hidden');
     setTimeout(function () { $('modal-ok').focus(); }, 30);
@@ -231,10 +236,10 @@ function appAlert(message, options) {
   options = options || {};
   return new Promise(function (resolve) {
     modalResolve = resolve;
-    $('modal-title').textContent = options.title || '提示';
-    $('modal-msg').textContent = message || '';
+    $('modal-title').textContent = tr(options.title || '提示');
+    $('modal-msg').textContent = tr(message || '');
     $('modal-input').classList.add('hidden');
-    $('modal-ok').textContent = options.okText || '确定';
+    $('modal-ok').textContent = tr(options.okText || '确定');
     $('modal-cancel').style.display = 'none';
     $('modal-mask').classList.remove('hidden');
     setTimeout(function () { $('modal-ok').focus(); }, 30);
@@ -745,7 +750,6 @@ function renderTabs() {
     return '<div class="' + cls + '"' + ctStyle + ' data-id="' + tab.id + '" title="' +
       escapeHtml(title + ctName + (tab.incognito ? '（无痕）' : '')) + '（右键打开标签菜单）">' +
       icon +
-      (tab.containerId ? '<span class="ct-badge">' + escapeHtml(containerBadge(tab)) + '</span>' : '') +
       (tab.pinned
         ? '<svg class="tab-pin-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14.5v6"/></svg>'
         : '') +
@@ -1202,13 +1206,6 @@ function workspaceGroups() {
   const incog = tabs.filter(function (t) { return t.incognito && !t.containerId; });
   if (incog.length) groups.push({ ctId: '', name: '无痕工作区', color: '', no: '99', tabs: incog });
   return groups;
-}
-
-function containerBadge(tab) {
-  const g = workspaceGroups().find(function (x) { return x.ctId && x.ctId === tab.containerId; });
-  if (!g) return '';
-  const i = g.tabs.findIndex(function (t) { return t.id === tab.id; });
-  return g.no + '-' + (i + 1);
 }
 
 // 工作区折叠状态：root 是「容器分区」大文件夹，group 是区内各个分区文件夹
@@ -2838,10 +2835,10 @@ function showToast(title, msg, kind, opts) {
   el.className = 'toast' + (kind ? ' ' + kind : '');
   const t = document.createElement('div');
   t.className = 'toast-title';
-  t.textContent = title;
+  t.textContent = tr(title);
   const m = document.createElement('div');
   m.className = 'toast-msg';
-  m.textContent = msg || '';
+  m.textContent = tr(msg || '');
   const c = document.createElement('button');
   c.className = 'toast-close';
   c.textContent = '×';
@@ -3348,6 +3345,17 @@ function bindAppsPane() {
   });
 }
 
+// 场景脚本选择器：动态读取已安装脚本，点标签即可添加/移除
+function sceneScriptPickerHtml(scripts, selected) {
+  if (!scripts.length) return '<span class="row-meta">暂无用户脚本，可到「脚本与扩展」里安装</span>';
+  return scripts.map(function (u) {
+    const on = selected.indexOf(u.id) !== -1;
+    const name = u.name || u.id;
+    return '<button type="button" class="sc-script-chip' + (on ? ' on' : '') + '" data-sc-script="' + escapeHtml(u.id) + '">' +
+      (on ? '✓ ' : '＋ ') + escapeHtml(name) + '</button>';
+  }).join('');
+}
+
 function scenesPaneHtml() {
   const scenes = data.scenes || [];
   const apps = [];
@@ -3365,17 +3373,13 @@ function scenesPaneHtml() {
       return '<label class="sc-check"><input type="checkbox" data-sc-app="' + i + '"' + (on ? ' checked' : '') + '>' +
         escapeHtml(a.name) + '</label>';
     }).join('') : '<span class="row-meta">还没有程序收藏，可在「收藏管理」里添加</span>';
-    const scriptChecks = scripts.length ? scripts.map(function (u) {
-      const on = s && (s.scripts || []).indexOf(u.id) !== -1;
-      return '<label class="sc-check"><input type="checkbox" data-sc-script="' + escapeHtml(u.id) + '"' + (on ? ' checked' : '') + '>' +
-        escapeHtml(u.name || u.id) + '</label>';
-    }).join('') : '<span class="row-meta">暂无用户脚本</span>';
+    const scriptChecks = sceneScriptPickerHtml(scripts, s ? (s.scripts || []) : []);
     form = '<div class="panel-section"><h3>' + (s ? '编辑场景' : '新建场景') + '</h3>' +
       '<div class="form-row"><input id="sc-name" type="text" placeholder="场景名称，如：工作 / 摸鱼 / 开发" value="' + escapeHtml(s ? s.name : '') + '">' +
       '<input id="sc-color" type="color" value="' + (s && s.color ? s.color : '#4c8dff') + '" title="场景颜色"></div>' +
       '<div class="form-row" style="margin-top:8px"><textarea id="sc-urls" rows="4" placeholder="每行一个网址；可写「名称 | 网址」">' + escapeHtml(urlsText) + '</textarea></div>' +
       '<div class="row-meta" style="margin:8px 0 4px">场景启动的程序</div><div class="sc-checks">' + appChecks + '</div>' +
-      '<div class="row-meta" style="margin:8px 0 4px">切换后启用的用户脚本（未勾选的会禁用）</div><div class="sc-checks">' + scriptChecks + '</div>' +
+      '<div class="row-meta" style="margin:8px 0 4px">切换后启用的用户脚本（点一下添加/移除，自动读取已安装脚本）</div><div class="sc-checks sc-script-picker" id="sc-scripts">' + scriptChecks + '</div>' +
       '<div class="form-row" style="margin-top:10px"><label class="row-meta">默认容器：<select id="sc-ct">' +
       '<option value="">不使用容器</option>' +
       containers.map(function (c) {
@@ -3429,16 +3433,24 @@ function containersPaneHtml() {
     '<div class="form-row" style="margin-top:10px"><input id="ctr-host" type="text" placeholder="域名，如 baidu.com" style="flex:1;min-width:120px">' +
     '<select id="ctr-ct">' + ctOptions + '</select>' +
     '<button class="btn btn-small btn-primary" id="ctr-add">添加规则</button></div></div>';
+  const guide = '<div class="panel-section"><h3>容器怎么用</h3>' +
+    '<div class="ct-guide">' +
+    '<div>1. 点「＋ 新建容器」建一个分区，比如「工作」「个人」。</div>' +
+    '<div>2. 在标签栏空白处右键，选择新建该容器的标签，即可得到一个独立登录的标签。</div>' +
+    '<div>3. 想让某个网站固定走这个容器：在它的标签上右键 → 「移到容器」，会自动记住域名；以后打开同域名（含子域名）自动归入。</div>' +
+    '<div>4. 点标题栏的文件夹图标打开工作区，容器分区收在一个大文件夹里，点开即可看到各容器标签。</div>' +
+    '<div>5. 不想再用容器：标签右键 → 「取消纳入容器」，同时移除该域名的自动规则。</div>' +
+    '</div></div>';
   return '<div class="panel-section"><h3>容器标签</h3>' +
-    '<div class="row-meta" style="margin-bottom:10px">每个容器使用独立 session 分区，可以同时登录同一个网站的多个账号。标签右键「移到容器」可把已有标签换到别的分区，标签栏空白处右键可直接新建容器标签；工作区按钮里容器分区已收纳成可展开的文件夹。</div>' +
+    '<div class="row-meta" style="margin-bottom:10px">每个容器使用独立 session 分区，可以同时登录同一个网站的多个账号。下面是完整用法，照着做一遍就会了。</div>' +
     '<div class="form-row" style="margin-bottom:10px"><button class="btn btn-small btn-primary" id="ctn-open">＋ 新建容器</button></div>' +
-    '<div id="ctn-list">' + list + '</div></div>' + rulesSection + form;
+    '<div id="ctn-list">' + list + '</div></div>' + guide + rulesSection + form;
 }
 
 function aboutPaneHtml() {
   return '<div class="panel-section"><h3>产品信息</h3>' +
     '<div class="about-card"><div class="about-logo">简</div>' +
-    '<div><div class="about-name">简网 <span>SimpleWeb</span></div></div></div>' +
+    '<div><div class="about-name" data-no-i18n>简网 <span>SimpleWeb</span></div></div></div>' +
     '<div class="about-grid">' +
     '<div>版本</div><div id="about-ver">读取中…</div>' +
     '<div>内核</div><div id="about-core">读取中…</div>' +
@@ -3543,10 +3555,12 @@ function enginesPaneHtml() {
       '<input class="eng-url" type="text" placeholder="https://…?q=%s" value="' + escapeHtml(e.url) + '">' +
       '<button class="btn btn-small' + (e.id === cur ? ' btn-primary' : '') + '" data-eng-default="' + i + '">' +
       (e.id === cur ? '当前默认' : '设为默认') + '</button>' +
+      '<button class="btn btn-small eng-move" data-eng-move="' + i + ':up" title="上移"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button class="btn btn-small eng-move" data-eng-move="' + i + ':down" title="下移"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
       '<button class="btn btn-small btn-danger" data-eng-del="' + i + '" title="删除">×</button></div>';
   }).join('');
   return '<div class="panel-section"><h3>搜索引擎</h3>' +
-    '<div class="row-meta" style="margin-bottom:10px">搜索地址必须包含 %s（关键词占位符）。首页引擎按钮、地址栏搜索与默认搜索都使用这里的配置。</div>' +
+    '<div class="row-meta" style="margin-bottom:10px">搜索地址必须包含 %s（关键词占位符）。首页引擎按钮、地址栏搜索与默认搜索都使用这里的配置；用 ↑↓ 调整顺序，点「设为默认」指定默认引擎。</div>' +
     rows +
     '<div class="form-row" style="margin-top:10px"><button class="btn" id="eng-add">＋ 新增引擎</button>' +
     '<button class="btn btn-primary" id="eng-save">保存引擎</button></div>' +
@@ -3581,6 +3595,17 @@ function bindEnginesPane() {
     btn.addEventListener('click', async function () {
       const list = collectEnginesFromPane();
       list.splice(Number(btn.getAttribute('data-eng-del')), 1);
+      if (await saveEngines(list)) refresh();
+    });
+  });
+  $('panel-body').querySelectorAll('[data-eng-move]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const spec = btn.getAttribute('data-eng-move').split(':');
+      const i = Number(spec[0]);
+      const j = spec[1] === 'up' ? i - 1 : i + 1;
+      const list = collectEnginesFromPane();
+      if (!list[i] || !list[j]) return;
+      const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
       if (await saveEngines(list)) refresh();
     });
   });
@@ -3654,7 +3679,13 @@ function settingsPaneHtml(cat) {
       '<div class="row-meta" style="margin-bottom:10px">从本地文件夹安装 Chrome 扩展，安装后可像普通浏览器插件一样使用</div>' +
       '<button class="btn" id="open-extensions-panel">打开扩展管理</button></div>';
   }
-  return '<div class="panel-section"><h3>基本设置</h3>' +
+  return '<div class="panel-section"><h3>界面语言</h3>' +
+    '<div class="form-row"><select id="set-language">' +
+    '<option value="zh"' + ((draft.language || 'zh') === 'zh' ? ' selected' : '') + '>中文（简体）</option>' +
+    '<option value="en"' + (draft.language === 'en' ? ' selected' : '') + '>English</option>' +
+    '</select></div>' +
+    '<div class="row-meta">切换后外壳界面立即更新，网页内容不受影响；默认中文</div></div>' +
+    '<div class="panel-section"><h3>基本设置</h3>' +
     '<div class="form-row"><input id="set-homepage" type="text" placeholder="自定义首页网址（留空使用内置首页）" value="' + escapeHtml(draft.homepageUrl || '') + '"></div>' +
     '<div class="form-row">' +
     '<select id="set-engine">' + engineList().map(function (e) {
@@ -3704,8 +3735,8 @@ function bindScenesPane() {
       if (a) chosenApps.push({ id: a.id || '', name: a.name, path: a.path, args: a.args || '' });
     });
     const scripts = [];
-    $('panel-body').querySelectorAll('[data-sc-script]').forEach(function (el) {
-      if (el.checked) scripts.push(el.getAttribute('data-sc-script'));
+    $('panel-body').querySelectorAll('#sc-scripts .sc-script-chip.on').forEach(function (el) {
+      scripts.push(el.getAttribute('data-sc-script'));
     });
     const list = JSON.parse(JSON.stringify(data.scenes || []));
     const s = {
@@ -3737,6 +3768,31 @@ function bindScenesPane() {
       renderSettingsPane();
     });
   });
+  // 表单打开时实时刷新脚本标签：安装/删除脚本后立即反映到选择器
+  const scriptBox = $('sc-scripts');
+  if (scriptBox) {
+    const bind = function () {
+      scriptBox.querySelectorAll('[data-sc-script]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          const on = el.classList.toggle('on');
+          const id = el.getAttribute('data-sc-script');
+          const u = (data.userscripts || []).find(function (x) { return x.id === id; });
+          el.textContent = (on ? '✓ ' : '＋ ') + (u ? (u.name || u.id) : id);
+        });
+      });
+    };
+    bind();
+    browserAPI.listUserscripts().then(function (items) {
+      const box = $('sc-scripts');
+      if (!box) return;
+      const selected = [].map.call(box.querySelectorAll('.sc-script-chip.on'), function (el) {
+        return el.getAttribute('data-sc-script');
+      });
+      data.userscripts = items || [];
+      box.innerHTML = sceneScriptPickerHtml(data.userscripts, selected);
+      bind();
+    }).catch(function () { /* 保留已渲染的列表 */ });
+  }
 }
 
 function bindContainersPane() {
@@ -3793,7 +3849,27 @@ function bindContainersPane() {
   });
 }
 
+// 语言切换：只影响浏览器外壳，网页内容完全不动；中文为默认，tr() 在中文模式原样返回
+async function setLanguage(lang) {
+  const next = I18N.setLang(lang);
+  data.settings.language = next;
+  if (draft) draft.language = next;
+  try {
+    const saved = await browserAPI.saveSettings({ language: next });
+    if (saved) data.settings = Object.assign({}, data.settings, saved);
+  } catch (err) { /* 界面仍即时生效 */ }
+  renderHome();
+  renderTabs();
+  renderBookmarkBar();
+  updateToolbar();
+  if (currentPanel) renderSettingsPane();
+  setStatus(next === 'en' ? 'Interface language: English' : '界面语言：中文');
+  showToast('Language', next === 'en' ? 'Switched to English' : '已切换为中文', 'done');
+}
+
 function bindSettingsPane() {
+  const lang = $('set-language');
+  if (lang) lang.addEventListener('change', function () { setLanguage(lang.value); });
   const engine = $('set-engine');
   if (engine) engine.value = draft.searchEngine || 'baidu';
   const pick = $('set-dldir-pick');
@@ -4820,6 +4896,8 @@ async function init() {
   if (!Array.isArray(data.scenes)) data.scenes = [];
   if (!Array.isArray(data.containers)) data.containers = [];
   if (!Array.isArray(data.containerRules)) data.containerRules = [];
+  // 默认中文；英文模式只翻译外壳（i18n.js 的中文模式完全不改动 DOM）
+  I18N.setLang(data.settings && data.settings.language === 'en' ? 'en' : 'zh');
   // 从 localStorage 恢复密钥：新格式为系统加密串，旧明文格式自动读取并迁移为加密串
   try {
     const stored = localStorage.getItem('jw_vault_key');

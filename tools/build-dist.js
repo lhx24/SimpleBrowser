@@ -19,7 +19,7 @@ const EXE = path.join(DIST, 'SimpleWeb.exe');
 const RUNTIME = path.join(ROOT, 'node_modules', 'electron', 'dist');
 
 // LICENSE / README 随发行版一起分发，满足非商业许可证「再分发须保留完整协议」的要求
-const FILES = ['main.js', 'preload.js', 'renderer.js', 'webview-preload.js',
+const FILES = ['main.js', 'preload.js', 'renderer.js', 'webview-preload.js', 'i18n.js',
   'index.html', 'styles.css', 'package.json', 'LICENSE', 'README.md'];
 const DIRS = ['assets', 'scripts', 'lib'];
 

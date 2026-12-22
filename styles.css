@@ -817,6 +817,12 @@ webview.visible { display: inline-flex; }
 .sc-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 130px; overflow-y: auto; }
 .sc-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); cursor: pointer; }
 .sc-check input { margin: 0; }
+.sc-script-chip {
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+  border-radius: 14px; padding: 4px 11px; font-size: 12px; cursor: pointer;
+}
+.sc-script-chip:hover { background: var(--surface-2); color: var(--text); }
+.sc-script-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .form-row textarea, #sc-urls {
   width: 100%; min-height: 76px; resize: vertical; padding: 8px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
@@ -1268,7 +1274,7 @@ webview.visible { display: inline-flex; }
 .find-close { margin-left: 4px; }
 
 /* ── 容器工作区 ── */
-.ws-btn { font-size: 14px; }
+.ws-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .workspace-popup {
   position: fixed; z-index: 830; width: 330px; max-height: calc(100vh - 90px);
   overflow: auto; padding: 10px;
@@ -1320,11 +1326,15 @@ webview.visible { display: inline-flex; }
 .ws-empty { padding: 8px 9px; color: var(--muted); font-size: 11px; }
 .ws-foot { display: flex; gap: 6px; padding-top: 4px; }
 .ws-foot .btn { flex: 1; font-size: 12px; }
-.ct-badge {
-  font-size: 10px; color: var(--ct-color, var(--muted));
-  background: var(--surface-2); border-radius: 4px;
-  padding: 1px 4px; margin-right: 4px; flex: none;
+/* 设置 → 容器标签：使用步骤 */
+.ct-guide {
+  padding: 10px 12px; margin-bottom: 12px;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface-2); color: var(--text);
+  font-size: 12px; line-height: 1.9;
 }
+.ct-guide > div { padding-left: 2px; }
+
 /* 设置 → 容器标签：域名分区规则 */
 .ct-rule-row {
   display: flex; align-items: center; gap: 8px;
@@ -1385,4 +1395,6 @@ webview.visible { display: inline-flex; }
 .eng-row .eng-short { flex: 0 0 66px; }
 .eng-row .eng-url { flex: 1 1 100%; }
 .eng-row .btn { flex: 0 0 auto; }
+.eng-row .eng-move { padding: 7px 9px; }
+.eng-row .eng-move:disabled { opacity: .4; cursor: not-allowed; }
 
