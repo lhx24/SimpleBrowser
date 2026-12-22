@@ -490,7 +490,11 @@ function buildCmdItems(query) {
       run: function () { if (a.id) launchBookmarkApp(a.id); else browserAPI.launchAppPath({ path: a.path, args: a.args }); } });
   });
   (data.commonApps || []).forEach(function (a) {
-    items.push({ title: a.name, sub: a.cmd, kind: '常用程序', run: function () { browserAPI.launchCommonApp(a.id); } });
+    items.push({ title: a.name, sub: a.cmd, kind: '常用程序', run: function () {
+      browserAPI.launchCommonApp(a.id).then(function (r) {
+        if (r && r.ok === false) setStatus('启动失败：' + (r.error || '未找到该程序'));
+      });
+    } });
   });
   (data.scenes || []).forEach(function (s) {
     items.push({ title: s.name, sub: '场景 · ' + (s.urls || []).length + ' 个网址', kind: '场景', run: function () { applyScene(s.id); } });
@@ -613,6 +617,7 @@ function handleShortcut(action) {
   else if (action === 'incognito-tab') createIncognitoTab();
   else if (action === 'close-tab') closeTab(activeTabId);
   else if (action === 'command-palette') openCmdPalette();
+  else if (action === 'print') printCurrentPage();
   else if (action === 'focus-address') { $('address').focus(); $('address').select(); }
   else if (action === 'reload') { const t = currentTab(); if (t && t.webview) t.webview.reload(); }
   else if (action === 'next-tab' || action === 'prev-tab') {
@@ -818,6 +823,153 @@ function showChromeMenu(x, y) {
       else if (act === 'workbench') { openPanel('settings'); renderSettingsCat('scenes'); }
       else if (act.indexOf('newct:') === 0) createContainerTab(act.slice(6));
       else if (act.indexOf('scene:') === 0) applyScene(act.slice(6));
+    });
+  });
+}
+
+/* ---------------- 快捷菜单（三点）/ 主题 / 隐私模式 / 打印 / 搜索引擎 ---------------- */
+
+function engineList() {
+  const list = [
+    { key: 'baidu', name: '百度搜索', short: '百度' },
+    { key: 'bing', name: '必应搜索', short: '必应' }
+  ];
+  const custom = String(data.settings.customSearchUrl || '').trim();
+  // 设置里没填过自己的搜索地址时，不显示与百度重复的「自定义搜索」
+  if (custom && custom.indexOf('%s') !== -1 && custom !== SEARCH_ENGINES.baidu) {
+    list.push({ key: 'custom', name: '自定义搜索', short: '自定义' });
+  }
+  return list;
+}
+
+function currentEngine() {
+  const key = data.settings.searchEngine || 'baidu';
+  return engineList().find(function (e) { return e.key === key; }) || engineList()[0];
+}
+
+function applyHomeEngineLabel() {
+  const e = currentEngine();
+  const btn = $('home-engine-btn');
+  if (btn) {
+    btn.textContent = e.short + ' ▾';
+    btn.title = '当前搜索引擎：' + e.name + '（点击切换）';
+  }
+  const input = $('home-search-input');
+  if (input) input.placeholder = '搜索' + e.short + '，或输入网址';
+}
+
+function hideHomeEngineMenu() {
+  const box = $('home-engine-menu');
+  if (box) box.classList.add('hidden');
+}
+
+function showHomeEngineMenu() {
+  const box = $('home-engine-menu');
+  if (!box) return;
+  hideMoreMenu();
+  const cur = currentEngine().key;
+  box.innerHTML = engineList().map(function (e) {
+    return '<div class="home-engine-item' + (e.key === cur ? ' on' : '') + '" data-eng="' + escapeHtml(e.key) + '">' +
+      escapeHtml(e.name) + '<span class="eng-check">' + (e.key === cur ? '✓' : '') + '</span></div>';
+  }).join('') + '<div class="home-engine-tip">选择后立即生效，并同步为默认搜索引擎</div>';
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-eng]').forEach(function (el) {
+    el.addEventListener('click', async function (evt) {
+      evt.stopPropagation();
+      const key = el.getAttribute('data-eng');
+      hideHomeEngineMenu();
+      data.settings.searchEngine = key;
+      if (draft) draft.searchEngine = key;
+      applyHomeEngineLabel();
+      const se = $('set-engine');
+      if (se) se.value = key;
+      try {
+        const saved = await browserAPI.saveSettings({ searchEngine: key });
+        if (saved) data.settings = Object.assign({}, data.settings, saved);
+      } catch (err) { setStatus('搜索引擎切换失败'); return; }
+      setStatus('已切换为' + currentEngine().name);
+    });
+  });
+}
+
+function applyTheme() {
+  const dark = data.settings.theme === 'dark';
+  document.body.classList.toggle('theme-dark', dark);
+}
+
+function applyPrivacyIndicator() {
+  const btn = $('btn-more');
+  if (btn) btn.classList.toggle('privacy-on', !!data.settings.privacyMode);
+}
+
+async function toggleTheme() {
+  const next = data.settings.theme === 'dark' ? 'light' : 'dark';
+  data.settings.theme = next;
+  if (draft) draft.theme = next;
+  applyTheme();
+  try {
+    const saved = await browserAPI.saveSettings({ theme: next });
+    if (saved) data.settings = Object.assign({}, data.settings, saved);
+  } catch (err) { /* 主题仍即时生效 */ }
+  setStatus(next === 'dark' ? '已切换到深色主题' : '已切换到浅色主题');
+}
+
+async function togglePrivacyMode() {
+  const next = !data.settings.privacyMode;
+  data.settings.privacyMode = next;
+  if (draft) draft.privacyMode = next;
+  applyPrivacyIndicator();
+  try {
+    const saved = await browserAPI.saveSettings({ privacyMode: next });
+    if (saved) data.settings = Object.assign({}, data.settings, saved);
+  } catch (err) { /* 状态仍即时生效 */ }
+  showToast('隐私模式', next ? '已开启 · 新建标签默认无痕' : '已关闭', next ? 'done' : '');
+}
+
+async function printCurrentPage() {
+  const t = currentTab();
+  if (!t || !t.webview) { setStatus('当前没有可打印的网页'); return; }
+  try {
+    const r = await browserAPI.printPage();
+    if (r && r.ok === false) setStatus('打印失败：' + (r.error || '未找到网页'));
+    else setStatus('已打开打印对话框');
+  } catch (err) { setStatus('打印失败：' + err.message); }
+}
+
+function hideMoreMenu() {
+  const box = $('more-menu');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+}
+
+function showMoreMenu() {
+  const box = $('more-menu');
+  const btn = $('btn-more');
+  if (!box || !btn) return;
+  hideTabMenu(); hideHomeEngineMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideUsMenu();
+  const dark = data.settings.theme === 'dark';
+  const privacy = !!data.settings.privacyMode;
+  box.innerHTML = '<div class="tab-menu-head">快捷菜单</div>' +
+    '<div class="tab-menu-item" data-more="theme">🌗 切换主题<span class="more-menu-state">' + (dark ? '深色' : '浅色') + '</span></div>' +
+    '<div class="tab-menu-item' + (privacy ? ' checked' : '') + '" data-more="privacy">🛡 隐私模式<span class="more-menu-state">' + (privacy ? '已开启' : '已关闭') + '</span></div>' +
+    '<div class="tab-menu-item" data-more="incognito">🕶 新建无痕标签<span class="more-menu-state">Ctrl+N</span></div>' +
+    '<div class="tab-menu-item" data-more="print">🖨 打印当前网页<span class="more-menu-state">Ctrl+P</span></div>' +
+    '<div class="tab-menu-sep"></div>' +
+    '<div class="tab-menu-item" data-more="search">🔍 统一搜索<span class="more-menu-state">Ctrl+F</span></div>' +
+    '<div class="tab-menu-item" data-more="settings">⚙ 设置</div>';
+  box.classList.remove('hidden');
+  const r = btn.getBoundingClientRect();
+  placeFloating(box, r.right - (box.offsetWidth || 218), r.bottom + 4);
+  box.querySelectorAll('[data-more]').forEach(function (item) {
+    item.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      const act = item.getAttribute('data-more');
+      hideMoreMenu();
+      if (act === 'theme') toggleTheme();
+      else if (act === 'privacy') togglePrivacyMode();
+      else if (act === 'incognito') createIncognitoTab();
+      else if (act === 'print') printCurrentPage();
+      else if (act === 'search') openCmdPalette();
+      else if (act === 'settings') openPanel('settings');
     });
   });
 }
@@ -1346,14 +1498,17 @@ function navigateTab(id, input) {
 }
 
 function createTab(url, title) {
+  // 隐私模式开启时，之后新建的标签一律走临时无痕分区（不落盘、不保留 Cookie）
+  const privacy = !!data.settings.privacyMode;
   const tab = {
     id: uid('tab'),
-    title: title || '新标签页',
+    title: title || (privacy ? '无痕标签页' : '新标签页'),
     url: url || '',
     webview: null,
     isHome: !url,
     pinned: false,
-    partition: 'persist:wbrowser'
+    incognito: privacy,
+    partition: privacy ? 'jw-incognito' : 'persist:wbrowser'
   };
   tabs.push(tab);
   selectTab(tab.id);
@@ -2626,6 +2781,7 @@ const SETTINGS_CATS = [
   { key: 'home', label: '首页' },
   { key: 'security', label: '安全' },
   { key: 'privacy', label: '隐私与数据' },
+  { key: 'apps', label: '常用程序' },
   { key: 'scenes', label: '场景工作台' },
   { key: 'containers', label: '容器标签' },
   { key: 'system', label: '系统' },
@@ -2653,6 +2809,106 @@ function collectSettingsDraft() {
 
 let sceneFormId = null;   // null=不显示表单，''=新建，其它=编辑该场景 id
 let containerFormOpen = false;
+let customAppFormId = null;  // 常用程序设置里的编辑表单：null=隐藏，''=新建，其它=编辑该 id
+
+function customAppsDraft() {
+  if (!Array.isArray(draft.customApps)) draft.customApps = [];
+  return draft.customApps;
+}
+
+function appsPaneHtml() {
+  const sys = (data.commonApps || []).filter(function (a) { return !a.custom; });
+  const list = customAppsDraft();
+  const sysRows = sys.map(function (a) {
+    return '<div class="ca-row"><span class="ca-name">' + escapeHtml(a.name) + '</span>' +
+      '<span class="ca-path">' + escapeHtml(a.cmd) + '</span><span class="ca-tag">内置</span></div>';
+  }).join('');
+  const rows = list.length ? list.map(function (a, i) {
+    const cmd = a.path + (a.args ? ' ' + a.args : '');
+    return '<div class="ca-row"><span class="ca-name">' + escapeHtml(a.name) + '</span>' +
+      '<span class="ca-path" title="' + escapeHtml(cmd) + '">' + escapeHtml(cmd) + '</span>' +
+      '<button class="btn btn-small" data-ca-edit="' + i + '">编辑</button>' +
+      '<button class="btn btn-small" data-ca-del="' + i + '">删除</button></div>';
+  }).join('') : '<div class="row-meta" style="margin:8px 0">还没有自定义程序，点下方按钮添加</div>';
+  let form = '';
+  if (customAppFormId !== null) {
+    const item = list.find(function (a) { return a.id === customAppFormId; }) || null;
+    form = '<div class="ca-form"><h3>' + (item ? '编辑程序' : '添加程序') + '</h3>' +
+      '<div class="form-row"><input id="ca-name" type="text" placeholder="名称，如：VS Code" value="' + escapeHtml(item ? item.name : '') + '"></div>' +
+      '<div class="form-row"><input id="ca-path" type="text" placeholder="程序 / 快捷方式 / 文档的完整路径" value="' + escapeHtml(item ? item.path : '') + '">' +
+      '<button class="btn btn-small" id="ca-browse">浏览…</button></div>' +
+      '<div class="form-row"><input id="ca-args" type="text" placeholder="启动参数（可选）" value="' + escapeHtml(item ? item.args : '') + '"></div>' +
+      '<div class="form-row"><button class="btn btn-small btn-primary" id="ca-save">加入列表</button>' +
+      '<button class="btn btn-small" id="ca-cancel">取消</button></div></div>';
+  }
+  return '<div class="panel-section"><h3>系统内置程序</h3>' +
+    '<div class="row-meta" style="margin-bottom:10px">这些程序与自定义程序一起出现在 Ctrl+F 统一搜索的「常用程序」里</div>' +
+    sysRows + '</div>' +
+    '<div class="panel-section"><h3>我的自定义启动程序</h3>' +
+    '<div class="row-meta" style="margin-bottom:10px">添加自己常用的软件、快捷方式或文档，可在统一搜索里按名字直接启动</div>' +
+    rows +
+    '<div class="ca-actions"><button class="btn" id="ca-new">＋ 添加程序</button>' +
+    '<button class="btn" id="ca-import">从收藏 / 首页程序导入</button></div>' +
+    form +
+    '<div class="row-meta" style="margin-top:10px">修改后点右上角的保存图标生效</div></div>';
+}
+
+function bindAppsPane() {
+  const n = $('ca-new');
+  if (n) n.addEventListener('click', function () { customAppFormId = ''; renderSettingsPane(); });
+  const imp = $('ca-import');
+  if (imp) imp.addEventListener('click', function () {
+    const apps = [];
+    collectAppEntries(data.bookmarks || [], apps);
+    const list = customAppsDraft();
+    let added = 0;
+    apps.forEach(function (a) {
+      if (!a.path || list.some(function (x) { return x.path === a.path; })) return;
+      list.push({ id: uid('ca'), name: a.name, path: a.path, args: a.args || '' });
+      added++;
+    });
+    customAppFormId = null;
+    renderSettingsPane();
+    setStatus(added ? '已导入 ' + added + ' 个程序，点右上角保存图标生效' : '没有新的程序可导入');
+  });
+  const br = $('ca-browse');
+  if (br) br.addEventListener('click', async function () {
+    try {
+      const p = await browserAPI.chooseAppFile();
+      if (p && $('ca-path')) $('ca-path').value = p;
+    } catch (err) { setStatus('选择文件失败'); }
+  });
+  const sv = $('ca-save');
+  if (sv) sv.addEventListener('click', function () {
+    const name = $('ca-name').value.trim();
+    const p = $('ca-path').value.trim();
+    const args = $('ca-args').value.trim();
+    if (!name || !p) { setStatus('请填写名称和程序路径'); return; }
+    const list = customAppsDraft();
+    const item = customAppFormId ? list.find(function (a) { return a.id === customAppFormId; }) : null;
+    if (item) { item.name = name; item.path = p; item.args = args; }
+    else list.push({ id: uid('ca'), name: name, path: p, args: args });
+    customAppFormId = null;
+    renderSettingsPane();
+    setStatus('已更新常用程序草稿，点右上角保存图标生效');
+  });
+  const cc = $('ca-cancel');
+  if (cc) cc.addEventListener('click', function () { customAppFormId = null; renderSettingsPane(); });
+  $('panel-body').querySelectorAll('[data-ca-edit]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      const item = customAppsDraft()[Number(el.getAttribute('data-ca-edit'))];
+      if (item) { customAppFormId = item.id; renderSettingsPane(); }
+    });
+  });
+  $('panel-body').querySelectorAll('[data-ca-del]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      customAppsDraft().splice(Number(el.getAttribute('data-ca-del')), 1);
+      customAppFormId = null;
+      renderSettingsPane();
+      setStatus('已移除，点右上角保存图标生效');
+    });
+  });
+}
 
 function scenesPaneHtml() {
   const scenes = data.scenes || [];
@@ -2728,6 +2984,7 @@ function containersPaneHtml() {
 
 function settingsPaneHtml(cat) {
   if (cat === 'scenes') return scenesPaneHtml();
+  if (cat === 'apps') return appsPaneHtml();
   if (cat === 'containers') return containersPaneHtml();
   if (cat === 'download') {
     return '<div class="panel-section"><h3>下载目录</h3>' +
@@ -2970,6 +3227,9 @@ function bindSettingsPane() {
         const fresh = await browserAPI.getData();
         data = Object.assign(data, fresh || {});
         draft = JSON.parse(JSON.stringify(data.settings || {}));
+        if (!Array.isArray(draft.customApps)) draft.customApps = [];
+        applyTheme(); applyPrivacyIndicator(); applyHomeEngineLabel();
+        try { data.commonApps = await browserAPI.listCommonApps(); } catch (e2) { /* 忽略 */ }
         renderHome(); renderBookmarkBar(); refreshFaviconViews(); renderSettingsPane();
       } catch (err) { /* 忽略刷新失败 */ }
       setStatus('数据已导入');
@@ -3002,6 +3262,7 @@ function bindSettingsPane() {
   });
   bindScenesPane();
   bindContainersPane();
+  bindAppsPane();
 }
 
 // 从命令面板等入口直接跳到某个设置分类
@@ -3038,6 +3299,8 @@ async function saveSettingsDraft() {
     } catch (err) { /* 忽略刷新失败 */ }
     renderHome();
     updateToolbar();
+    try { data.commonApps = await browserAPI.listCommonApps(); } catch (err) { /* 忽略刷新失败 */ }
+    applyHomeEngineLabel();
     setStatus('设置已保存');
     showToast('设置', '已保存', 'done');
   } catch (err) {
@@ -3048,6 +3311,8 @@ async function saveSettingsDraft() {
 function renderSettingsPanel() {
   draft = JSON.parse(JSON.stringify(data.settings || {}));
   if (!Array.isArray(draft.categories)) draft.categories = [];
+  if (!Array.isArray(draft.customApps)) draft.customApps = [];
+  customAppFormId = null;
   settingsCat = 'general';
   renderSettingsPane();
 }
@@ -3555,6 +3820,12 @@ function bindEvents() {
     const usMenu = $('us-bar-menu');
     if (usMenu && !usMenu.classList.contains('hidden') &&
         !usMenu.contains(evt.target) && !evt.target.closest('#us-bar-btn')) hideUsMenu();
+    const moreMenu = $('more-menu');
+    if (moreMenu && !moreMenu.classList.contains('hidden') &&
+        !moreMenu.contains(evt.target) && !evt.target.closest('#btn-more')) hideMoreMenu();
+    const engMenu = $('home-engine-menu');
+    if (engMenu && !engMenu.classList.contains('hidden') &&
+        !engMenu.contains(evt.target) && !evt.target.closest('#home-engine-btn')) hideHomeEngineMenu();
     const box = $('bm-dropdown');
     if (!box || box.classList.contains('hidden')) return;
     if (box.contains(evt.target) || evt.target.closest('.bm-folder-btn')) return;
@@ -3562,7 +3833,7 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', function (evt) {
-    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); }
+    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); }
   });
 
   $('tabs').addEventListener('click', function (evt) {
@@ -3625,6 +3896,19 @@ function bindEvents() {
   $('btn-downloads').addEventListener('click', function () { openPanel('downloads'); });
   $('btn-history').addEventListener('click', function () { openPanel('history'); });
   $('btn-settings').addEventListener('click', function () { openPanel('settings'); });
+  $('btn-quick-search').addEventListener('click', openCmdPalette);
+  $('btn-more').addEventListener('click', function (evt) {
+    evt.stopPropagation();
+    const box = $('more-menu');
+    if (box && !box.classList.contains('hidden')) hideMoreMenu();
+    else showMoreMenu();
+  });
+  $('home-engine-btn').addEventListener('click', function (evt) {
+    evt.stopPropagation();
+    const box = $('home-engine-menu');
+    if (box && !box.classList.contains('hidden')) hideHomeEngineMenu();
+    else showHomeEngineMenu();
+  });
   $('panel-close').addEventListener('click', closePanel);
   $('panel-save').addEventListener('click', saveSettingsDraft);
 
@@ -3677,7 +3961,7 @@ function bindEvents() {
     const ctrl = evt.ctrlKey || evt.metaKey;
     const k = String(evt.key || '').toLowerCase();
     if (ctrl && !evt.shiftKey) {
-      const map = { t: 'new-tab', w: 'close-tab', r: 'reload', l: 'focus-address', f: 'command-palette', n: 'incognito-tab' };
+      const map = { t: 'new-tab', w: 'close-tab', r: 'reload', l: 'focus-address', f: 'command-palette', n: 'incognito-tab', p: 'print' };
       if (map[k]) { evt.preventDefault(); handleShortcut(map[k]); return; }
     } else if (ctrl && k === 'tab') {
       evt.preventDefault(); handleShortcut(evt.shiftKey ? 'prev-tab' : 'next-tab'); return;
@@ -3895,7 +4179,10 @@ async function init() {
     }
   } catch (err) { /* 忽略 */ }
   renderBookmarkBar();
+  applyTheme();
+  applyPrivacyIndicator();
   renderHome();
+  applyHomeEngineLabel();
   if (!restoreSession()) createTab();
   renderExtBar();
   renderUsBar();

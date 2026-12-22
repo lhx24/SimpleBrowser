@@ -64,6 +64,9 @@ const DEFAULT_SETTINGS = {
   customSearchUrl: 'https://www.baidu.com/s?wd=%s',
   blockAds: false,
   allowPrivateRequests: false,
+  theme: 'light',
+  privacyMode: false,
+  customApps: [],
   downloadDir: '',
   categories: [
     {
@@ -131,6 +134,19 @@ const COMMON_APPS = [
   { id: 'sys-regedit', name: '注册表编辑器', cmd: 'regedit.exe' }
 ];
 
+// 用户自定义的常用程序：与系统程序一起出现在统一搜索里，数据只存在本地 userData
+function sanitizeCustomApps(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 40).map(function (a, i) {
+    if (!a || typeof a !== 'object') return null;
+    return {
+      id: String(a.id || ('ca-' + i)).slice(0, 64),
+      name: String(a.name || '').slice(0, 120) || '未命名程序',
+      path: String(a.path || '').slice(0, 1024),
+      args: String(a.args || '').slice(0, 512)
+    };
+  }).filter(function (a) { return a && a.path; });
+}
+
 function defaultState() {
   return {
     settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
@@ -159,6 +175,9 @@ function parseState(raw) {
   // 广告过滤开关已从设置界面移除，这里显式关掉，避免旧数据里的 true 产生「看不见的行为」
   settings.blockAds = false;
   settings.allowPrivateRequests = !!settings.allowPrivateRequests;
+  settings.theme = settings.theme === 'dark' ? 'dark' : 'light';
+  settings.privacyMode = !!settings.privacyMode;
+  settings.customApps = sanitizeCustomApps(settings.customApps);
   return {
     settings: settings,
     bookmarks: normalizeBookmarks(raw.bookmarks),
@@ -1218,6 +1237,18 @@ function registerIpc() {
     await savePageVideo(c);
     return true;
   });
+  ipcMain.handle('print-page', function () {
+    const c = activeGuestContents();
+    if (!c) return { ok: false, error: '请先打开一个网页标签' };
+    try {
+      c.print({ printBackground: true }, function (ok, reason) {
+        if (!ok) notifyStatus('打印未完成：' + String(reason || '已取消'));
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  });
   ipcMain.handle('record-page-video', async function () {
     if (recording) { await stopPageRecording(); return true; }
     const c = activeGuestContents();
@@ -1522,6 +1553,10 @@ function registerIpc() {
 
   ipcMain.handle('save-settings', function (evt, settings) {
     state.settings = Object.assign({}, state.settings, settings || {});
+    if (Object.prototype.hasOwnProperty.call(settings || {}, 'customApps')) {
+      state.settings.customApps = sanitizeCustomApps(state.settings.customApps);
+    }
+    state.settings.theme = state.settings.theme === 'dark' ? 'dark' : 'light';
     saveState();
     applyRequestBlocker();
     ensureDir(getDownloadsDir());
@@ -1685,10 +1720,21 @@ function registerIpc() {
   /* ---------------- 常用程序 / 场景工作台 / 容器标签 ---------------- */
 
   ipcMain.handle('list-common-apps', function () {
-    return COMMON_APPS.map(function (a) { return { id: a.id, name: a.name, cmd: a.cmd }; });
+    const sys = COMMON_APPS.map(function (a) { return { id: a.id, name: a.name, cmd: a.cmd }; });
+    const custom = sanitizeCustomApps(state.settings.customApps).map(function (a) {
+      return { id: 'custom:' + a.id, name: a.name, cmd: a.path, custom: true };
+    });
+    // 自定义程序排在前面：统一搜索默认只展示前 4 个常用程序，用户自己的程序优先
+    return custom.concat(sys);
   });
   ipcMain.handle('launch-common-app', function (evt, id) {
-    const a = COMMON_APPS.find(function (x) { return x.id === id; });
+    const key = String(id || '');
+    if (key.indexOf('custom:') === 0) {
+      const a = sanitizeCustomApps(state.settings.customApps).find(function (x) { return x.id === key.slice(7); });
+      if (!a) return { ok: false, error: '未找到该程序' };
+      return launchApp({ path: a.path, args: a.args });
+    }
+    const a = COMMON_APPS.find(function (x) { return x.id === key; });
     if (!a) return { ok: false, error: '未找到该程序' };
     try {
       const child = spawn(a.cmd, [], { detached: true, stdio: 'ignore', shell: true });
@@ -2521,7 +2567,7 @@ app.on('web-contents-created', function (event, contents) {
     // 网页获得焦点时，父窗口收不到 keydown；在这里把常用快捷键转发给界面层统一处理
     const ctrl = input.control || input.meta;
     if (ctrl && contents.getType() === 'webview' && mainWindow && !mainWindow.isDestroyed()) {
-      const map = { t: 'new-tab', w: 'close-tab', r: 'reload', l: 'focus-address', f: 'command-palette', n: 'incognito-tab' };
+      const map = { t: 'new-tab', w: 'close-tab', r: 'reload', l: 'focus-address', f: 'command-palette', n: 'incognito-tab', p: 'print' };
       if (key === 'tab') {
         evt.preventDefault();
         mainWindow.webContents.send('shortcut', input.shift ? 'prev-tab' : 'next-tab');

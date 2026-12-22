@@ -94,6 +94,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   setActiveGuest: function (id) { ipcRenderer.send('set-active-guest', id); },
   exportPageImage: function (full) { return ipcRenderer.invoke('export-page-image', !!full); },
   exportPageVideo: function () { return ipcRenderer.invoke('export-page-video'); },
+  printPage: function () { return ipcRenderer.invoke('print-page'); },
   recordPageVideo: function () { return ipcRenderer.invoke('record-page-video'); },
   onScenesUpdated: function (callback) {
     ipcRenderer.on('scenes-updated', function (evt, scenes) { callback(scenes); });

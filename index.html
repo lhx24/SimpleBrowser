@@ -44,6 +44,9 @@
         <button class="address-star" id="btn-star" title="收藏当前网页">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>
         </button>
+        <button class="address-star quick-search" id="btn-quick-search" title="快捷搜索 (Ctrl+F)" aria-label="快捷搜索">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+        </button>
       </div>
 
       <div class="toolbar-spacer"></div>
@@ -56,6 +59,9 @@
       </button>
       <button class="tool-btn" id="btn-settings" title="设置" aria-label="设置">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h4m4 0h8"/><circle cx="14" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+      </button>
+      <button class="tool-btn" id="btn-more" title="快捷菜单" aria-label="快捷菜单">
+        <svg class="more-dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01"/></svg>
       </button>
     </div>
 
@@ -73,9 +79,13 @@
         <div class="home-inner">
           <div class="home-hero">
             <div class="home-title">简网</div>
-            <div class="home-search">
-              <input id="home-search-input" type="text" placeholder="搜索百度 / 必应，或输入网址" spellcheck="false">
-              <button id="home-search-btn">搜索</button>
+            <div class="home-search-wrap">
+              <div class="home-search">
+                <button id="home-engine-btn" class="home-engine" type="button" title="选择搜索引擎">百度 ▾</button>
+                <input id="home-search-input" type="text" placeholder="搜索百度 / 必应，或输入网址" spellcheck="false">
+                <button id="home-search-btn">搜索</button>
+              </div>
+              <div class="home-engine-menu hidden" id="home-engine-menu"></div>
             </div>
           </div>
           <div class="home-apps" id="home-apps"></div>
@@ -107,6 +117,7 @@
 
   <div class="bm-dropdown hidden" id="bm-dropdown"></div>
   <div class="tab-menu hidden" id="tab-menu"></div>
+  <div class="tab-menu hidden" id="more-menu"></div>
   <div class="tab-menu hidden" id="bm-menu"></div>
   <div class="tabs-dropdown hidden" id="tabs-dropdown"></div>
   <div class="tabs-dropdown hidden" id="bm-more-dropdown"></div>
