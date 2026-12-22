@@ -13,6 +13,7 @@
       <button class="icon-btn new-tab" id="new-tab" title="新建标签页 (Ctrl+T)">+</button>
       <div class="ext-bar" id="ext-bar"></div>
       <button class="icon-btn us-bar-btn hidden" id="us-bar-btn" title="用户脚本快捷入口">JS</button>
+      <button class="icon-btn ws-btn" id="btn-workspace" title="工作区：按容器分区查看标签">▦</button>
       <button class="icon-btn tabs-more" id="tabs-more" title="展开全部标签页">⋯</button>
       <div class="tabbar-spacer win-drag"></div>
       <div class="win-controls">
@@ -65,6 +66,15 @@
       </button>
     </div>
 
+    <div class="find-bar hidden" id="find-bar">
+      <svg class="find-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="find-input" type="text" placeholder="在当前网页中查找" spellcheck="false" autocomplete="off">
+      <span class="find-count" id="find-count"></span>
+      <button class="find-nav" id="find-prev" title="上一个（Shift+Enter / Shift+F3）">↑</button>
+      <button class="find-nav" id="find-next" title="下一个（Enter / F3）">↓</button>
+      <button class="find-nav find-close" id="find-close" title="关闭（Esc）">×</button>
+    </div>
+
     <div class="bookmarkbar">
       <button class="bm-special" id="btn-bookmarks" title="收藏管理">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>收藏
@@ -80,10 +90,13 @@
           <div class="home-hero">
             <div class="home-title">简网</div>
             <div class="home-search-wrap">
+              <div class="home-engine-chips" id="home-engine-chips"></div>
               <div class="home-search">
-                <button id="home-engine-btn" class="home-engine" type="button" title="选择搜索引擎">百度 ▾</button>
-                <input id="home-search-input" type="text" placeholder="搜索百度 / 必应，或输入网址" spellcheck="false">
-                <button id="home-search-btn">搜索</button>
+                <svg class="home-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+                <input id="home-search-input" type="text" placeholder="搜索或输入网址" spellcheck="false">
+                <button class="home-search-go" id="home-search-btn" title="搜索" aria-label="搜索">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12h14m0 0-5.5-5.5M18.5 12 13 17.5"/></svg>
+                </button>
               </div>
               <div class="home-engine-menu hidden" id="home-engine-menu"></div>
             </div>
@@ -118,6 +131,8 @@
   <div class="bm-dropdown hidden" id="bm-dropdown"></div>
   <div class="tab-menu hidden" id="tab-menu"></div>
   <div class="tab-menu hidden" id="more-menu"></div>
+  <div class="tab-menu theme-menu hidden" id="theme-menu"></div>
+  <div class="workspace-popup hidden" id="workspace-popup"></div>
   <div class="tab-menu hidden" id="bm-menu"></div>
   <div class="tabs-dropdown hidden" id="tabs-dropdown"></div>
   <div class="tabs-dropdown hidden" id="bm-more-dropdown"></div>

@@ -58,10 +58,33 @@ app.commandLine.appendSwitch('disable-gpu');
 app.commandLine.appendSwitch('disable-gpu-compositing');
 app.commandLine.appendSwitch('no-sandbox');
 
+const DEFAULT_SEARCH_ENGINES = [
+  { id: 'baidu', name: '百度搜索', short: '百度', url: 'https://www.baidu.com/s?wd=%s' },
+  { id: 'bing', name: '必应搜索', short: '必应', url: 'https://www.bing.com/search?q=%s' }
+];
+
+const THEMES = ['light', 'dark', 'midnight', 'sepia', 'forest', 'violet'];
+
+function sanitizeSearchEngines(list) {
+  const arr = (Array.isArray(list) ? list : []).slice(0, 12).map(function (e, i) {
+    if (!e || typeof e !== 'object') return null;
+    const url = String(e.url || '').trim().slice(0, 1024);
+    if (!/^https?:\/\//i.test(url) || url.indexOf('%s') === -1) return null;
+    return {
+      id: String(e.id || ('eng-' + i)).slice(0, 64),
+      name: String(e.name || '').trim().slice(0, 60) || '未命名引擎',
+      short: String(e.short || '').trim().slice(0, 12) || String(e.name || '引擎').slice(0, 4),
+      url: url
+    };
+  }).filter(Boolean);
+  return arr.length ? arr : JSON.parse(JSON.stringify(DEFAULT_SEARCH_ENGINES));
+}
+
 const DEFAULT_SETTINGS = {
   homepageUrl: '',
   searchEngine: 'baidu',
   customSearchUrl: 'https://www.baidu.com/s?wd=%s',
+  searchEngines: JSON.parse(JSON.stringify(DEFAULT_SEARCH_ENGINES)),
   blockAds: false,
   allowPrivateRequests: false,
   theme: 'light',
@@ -175,9 +198,18 @@ function parseState(raw) {
   // 广告过滤开关已从设置界面移除，这里显式关掉，避免旧数据里的 true 产生「看不见的行为」
   settings.blockAds = false;
   settings.allowPrivateRequests = !!settings.allowPrivateRequests;
-  settings.theme = settings.theme === 'dark' ? 'dark' : 'light';
+  settings.theme = THEMES.indexOf(settings.theme) !== -1 ? settings.theme : 'light';
   settings.privacyMode = !!settings.privacyMode;
   settings.customApps = sanitizeCustomApps(settings.customApps);
+  // 兼容旧版只有 customSearchUrl 的数据：迁移成一条自定义引擎
+  let engines = sanitizeSearchEngines(settings.searchEngines);
+  const legacy = String(settings.customSearchUrl || '').trim();
+  if (engines.length === 2 && engines[0].id === 'baidu' && engines[1].id === 'bing' &&
+      legacy && legacy !== DEFAULT_SEARCH_ENGINES[0].url && legacy.indexOf('%s') !== -1) {
+    engines = engines.concat([{ id: 'custom', name: '自定义搜索', short: '自定义', url: legacy }]);
+  }
+  settings.searchEngines = engines;
+  if (!engines.some(function (e) { return e.id === settings.searchEngine; })) settings.searchEngine = engines[0].id;
   return {
     settings: settings,
     bookmarks: normalizeBookmarks(raw.bookmarks),
@@ -1556,7 +1588,15 @@ function registerIpc() {
     if (Object.prototype.hasOwnProperty.call(settings || {}, 'customApps')) {
       state.settings.customApps = sanitizeCustomApps(state.settings.customApps);
     }
-    state.settings.theme = state.settings.theme === 'dark' ? 'dark' : 'light';
+    if (Object.prototype.hasOwnProperty.call(settings || {}, 'searchEngines')) {
+      state.settings.searchEngines = sanitizeSearchEngines(state.settings.searchEngines);
+      const custom = state.settings.searchEngines.find(function (e) { return e.id === 'custom'; });
+      if (custom) state.settings.customSearchUrl = custom.url;
+    }
+    if (!state.settings.searchEngines.some(function (e) { return e.id === state.settings.searchEngine; })) {
+      state.settings.searchEngine = state.settings.searchEngines[0].id;
+    }
+    state.settings.theme = THEMES.indexOf(state.settings.theme) !== -1 ? state.settings.theme : 'light';
     saveState();
     applyRequestBlocker();
     ensureDir(getDownloadsDir());
@@ -2580,10 +2620,18 @@ app.on('web-contents-created', function (event, contents) {
       if (key === 'tab') {
         evt.preventDefault();
         mainWindow.webContents.send('shortcut', input.shift ? 'prev-tab' : 'next-tab');
+      } else if (input.shift && key === 'f') {
+        evt.preventDefault();
+        mainWindow.webContents.send('shortcut', 'find-page');
       } else if (!input.shift && map[key]) {
         evt.preventDefault();
         mainWindow.webContents.send('shortcut', map[key]);
       }
+    }
+    // F3 / Shift+F3：网页内查找的下一个 / 上一个（网页聚焦时主窗口收不到 keydown）
+    if (key === 'f3' && contents.getType() === 'webview' && mainWindow && !mainWindow.isDestroyed()) {
+      evt.preventDefault();
+      mainWindow.webContents.send('shortcut', input.shift ? 'find-prev' : 'find-next');
     }
   });
 

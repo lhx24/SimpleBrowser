@@ -307,10 +307,7 @@ function normalizeUrl(input) {
   }
   if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/i.test(q)) return 'https://' + q;
 
-  const engine = data.settings.searchEngine || 'baidu';
-  let template = SEARCH_ENGINES[engine];
-  if (!template) template = data.settings.customSearchUrl || SEARCH_ENGINES.baidu;
-  if (!template || template.indexOf('%s') === -1) template = SEARCH_ENGINES.baidu;
+  const template = engineTemplate(data.settings.searchEngine || 'baidu');
   return template.replace('%s', encodeURIComponent(q));
 }
 
@@ -416,6 +413,80 @@ function restoreSession() {
   return true;
 }
 
+/* ---------------- 网页内文本查找：上一个 / 下一个 / 匹配计数 ---------------- */
+let findState = { text: '', requestId: 0, matches: 0, active: 0 };
+
+function findGuest() {
+  const t = currentTab();
+  return t && t.webview ? t.webview : null;
+}
+
+// 当前是首页时，自动切到已打开的网页标签再查找
+function ensureFindGuest() {
+  const g = findGuest();
+  if (g) return g;
+  const t = tabs.find(function (x) { return x.webview && x.url; });
+  if (!t) return null;
+  selectTab(t.id);
+  return t.webview;
+}
+
+function updateFindCount() {
+  const el = $('find-count');
+  if (!el) return;
+  el.textContent = !findState.text ? '' :
+    (!findGuest() ? '无网页' :
+      (findState.matches ? findState.active + '/' + findState.matches : '无结果'));
+}
+
+function openFindBar(prefill) {
+  const bar = $('find-bar');
+  if (!bar) return;
+  bar.classList.remove('hidden');
+  const input = $('find-input');
+  if (prefill && input) { input.value = prefill; input.select(); }
+  if (input) input.focus();
+  if (input && input.value.trim()) runFind(false);
+}
+
+function closeFindBar() {
+  const bar = $('find-bar');
+  if (bar) bar.classList.add('hidden');
+  const g = findGuest();
+  if (g && g.stopFindInPage) { try { g.stopFindInPage('clearSelection'); } catch (err) { /* 忽略 */ } }
+  findState.text = ''; findState.matches = 0; findState.active = 0; findState.requestId = 0;
+  updateFindCount();
+}
+
+function runFind(forward) {
+  const g = ensureFindGuest();
+  const input = $('find-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) {
+    findState.text = ''; findState.matches = 0; findState.active = 0;
+    if (g && g.stopFindInPage) { try { g.stopFindInPage('clearSelection'); } catch (err) { /* 忽略 */ } }
+    updateFindCount();
+    return;
+  }
+  if (!g) {
+    // 只有首页、还没打开网页时保留关键词，等切到网页标签后自动重新查找
+    findState.text = text; findState.matches = 0; findState.active = 0;
+    updateFindCount();
+    return;
+  }
+  findState.text = text;
+  const id = g.findInPage(text, { forward: forward, findNext: false, matchCase: false });
+  if (id) findState.requestId = id;
+}
+
+function findStep(forward) {
+  const g = findGuest();
+  if (!g || !findState.text) { if ($('find-input') && $('find-input').value.trim()) runFind(forward); return; }
+  const id = g.findInPage(findState.text, { forward: forward, findNext: true, matchCase: false });
+  if (id) findState.requestId = id;
+}
+
 /* ---------------- 统一搜索（Ctrl+F）：命令 / 程序 / 网页关键字 ---------------- */
 let cmdItems = [];
 let cmdIndex = 0;
@@ -457,6 +528,7 @@ const COMMANDS = [
   { title: '刷新当前网页', sub: 'Ctrl+R', kind: '命令', run: function () { const t = currentTab(); if (t && t.webview) t.webview.reload(); } },
   { title: '回到首页', sub: '', kind: '命令', run: function () { goHome(); } },
   { title: '统一搜索', sub: 'Ctrl+F', kind: '命令', run: function () { openCmdPalette(); } },
+  { title: '在当前网页查找', sub: 'Ctrl+Shift+F · F3 下一个', kind: '命令', run: function () { openFindBar(); } },
   { title: '导出当前网页图片', sub: '滚动长图 / 可见区域', kind: '命令', run: function () { browserAPI.exportPageImage && browserAPI.exportPageImage(true); } },
   { title: '导出当前网页视频', sub: '直链视频可下载', kind: '命令', run: function () { browserAPI.exportPageVideo && browserAPI.exportPageVideo(); } },
   { title: '录制当前网页视频', sub: '无法直接导出时录屏', kind: '命令', run: function () { browserAPI.recordPageVideo && browserAPI.recordPageVideo(); } },
@@ -481,7 +553,14 @@ function buildCmdItems(query) {
     items.push({ title: b.title, sub: b.url, kind: '收藏', run: function () { createTab(b.url); } });
   });
   homeSiteEntries().forEach(function (s) {
-    items.push({ title: s.title, sub: s.url, kind: '首页网址', run: function () { createTab(s.url); } });
+    items.push({ title: s.title, sub: (s.cat ? '分类：' + s.cat + ' · ' : '') + s.url,
+      kind: '首页网址', run: function () { createTab(s.url); } });
+  });
+  // 首页配置的启动程序（收藏树根层的 app 节点）
+  const homeApps = (data.bookmarks || []).filter(function (n) { return n && n.type === 'app' && n.path; });
+  homeApps.forEach(function (a) {
+    items.push({ title: a.name || a.path, sub: a.path + (a.args ? ' ' + a.args : ''),
+      kind: '首页程序', run: function () { launchBookmarkApp(a.id); } });
   });
   (data.history || []).slice(0, 60).forEach(function (h) {
     if (!h || !h.url) return;
@@ -490,7 +569,8 @@ function buildCmdItems(query) {
   const apps = [];
   collectAppEntries(data.bookmarks || [], apps);
   apps.forEach(function (a) {
-    items.push({ title: a.name, sub: a.path, kind: '程序',
+    if (a.id && homeApps.some(function (h) { return h.id === a.id; })) return;
+    items.push({ title: a.name, sub: a.path, kind: '收藏程序',
       run: function () { if (a.id) launchBookmarkApp(a.id); else browserAPI.launchAppPath({ path: a.path, args: a.args }); } });
   });
   (data.commonApps || []).forEach(function (a) {
@@ -506,20 +586,35 @@ function buildCmdItems(query) {
   COMMANDS.forEach(function (c) { items.push(c); });
 
   if (!q) {
-    return items.filter(function (i) { return i.kind === '标签'; }).slice(0, 6)
-      .concat(items.filter(function (i) { return i.kind === '常用程序'; }).slice(0, 4))
-      .concat(items.filter(function (i) { return i.kind === '命令'; }).slice(0, 9));
+    return items.filter(function (i) { return i.kind === '标签'; }).slice(0, 4)
+      .concat(items.filter(function (i) { return i.kind === '首页网址'; }).slice(0, 3))
+      .concat(items.filter(function (i) { return i.kind === '首页程序'; }).slice(0, 2))
+      .concat(items.filter(function (i) { return i.kind === '常用程序'; }).slice(0, 3))
+      .concat(items.filter(function (i) { return i.kind === '命令'; }).slice(0, 6));
   }
   const matched = items.filter(function (i) {
     return (i.title + ' ' + (i.sub || '') + ' ' + i.kind).toLowerCase().indexOf(q) !== -1;
   });
-  if (/^(https?:\/\/|file:\/\/)/i.test(raw) || /^[\w-]+(\.[\w-]+)+/.test(raw)) {
-    matched.unshift({ title: '打开 ' + raw, sub: normalizeUrl(raw), kind: '网址', run: function () { createTab(raw); } });
-  } else {
-    matched.unshift({ title: '搜索「' + raw + '」', sub: normalizeUrl(raw), kind: '搜索', run: function () { createTab(raw); } });
+  // 首页配置的程序/网页、命令优先于标签与历史，避免被大量浏览记录挤出结果
+  matched.sort(function (a, b) { return (CMD_RANK[a.kind] == null ? 9 : CMD_RANK[a.kind]) - (CMD_RANK[b.kind] == null ? 9 : CMD_RANK[b.kind]); });
+  const head = [];
+  if (raw) {
+    head.push({ title: '在当前网页查找「' + raw + '」', sub: '页内文本搜索 · F3 下一个 / Shift+F3 上一个',
+      kind: '页内查找', run: function () { openFindBar(raw); } });
   }
-  return matched.slice(0, 20);
+  if (/^(https?:\/\/|file:\/\/)/i.test(raw) || /^[\w-]+(\.[\w-]+)+/.test(raw)) {
+    head.push({ title: '打开 ' + raw, sub: normalizeUrl(raw), kind: '网址', run: function () { createTab(raw); } });
+  } else {
+    head.push({ title: '搜索「' + raw + '」', sub: normalizeUrl(raw), kind: '搜索', run: function () { createTab(raw); } });
+  }
+  return head.concat(matched).slice(0, 40);
 }
+
+const CMD_RANK = {
+  '页内查找': 0, '搜索': 0, '网址': 0, '命令': 1,
+  '首页网址': 2, '首页程序': 2, '收藏程序': 3, '常用程序': 3, '场景': 3,
+  '标签': 4, '收藏': 5, '历史': 6
+};
 
 function renderCmdList() {
   const box = $('cmd-list');
@@ -621,6 +716,9 @@ function handleShortcut(action) {
   else if (action === 'incognito-tab') createIncognitoTab();
   else if (action === 'close-tab') closeTab(activeTabId);
   else if (action === 'command-palette') openCmdPalette();
+  else if (action === 'find-page') openFindBar();
+  else if (action === 'find-next') findStep(true);
+  else if (action === 'find-prev') findStep(false);
   else if (action === 'print') printCurrentPage();
   else if (action === 'focus-address') { $('address').focus(); $('address').select(); }
   else if (action === 'reload') { const t = currentTab(); if (t && t.webview) t.webview.reload(); }
@@ -644,6 +742,7 @@ function renderTabs() {
     return '<div class="' + cls + '"' + ctStyle + ' data-id="' + tab.id + '" title="' +
       escapeHtml(title + ctName + (tab.incognito ? '（无痕）' : '')) + '（右键打开标签菜单）">' +
       icon +
+      (tab.containerId ? '<span class="ct-badge">' + escapeHtml(containerBadge(tab)) + '</span>' : '') +
       (tab.pinned
         ? '<svg class="tab-pin-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14.5v6"/></svg>'
         : '') +
@@ -708,7 +807,6 @@ function showTabMenu(id, x, y) {
   }).join('');
   box.innerHTML =
     '<div class="tab-menu-head" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</div>' +
-    '<div class="tab-menu-item" data-tab-act="search">🔍 打开统一搜索（Ctrl+F）</div>' +
     '<div class="tab-menu-item" data-tab-act="incognito">🕶 新建无痕标签</div>' +
     (containerItems ? '<div class="tab-menu-sep"></div><div class="tab-menu-sep-title">容器标签</div>' + containerItems : '') +
     '<div class="tab-menu-sep"></div>' +
@@ -741,8 +839,6 @@ function showTabMenu(id, x, y) {
       if (act === 'close') {
         closeTab(targetId);
         setStatus('标签已关闭');
-      } else if (act === 'search') {
-        openCmdPalette();
       } else if (act === 'incognito') {
         createIncognitoTab();
       } else if (act === 'export-image') {
@@ -798,7 +894,6 @@ function showChromeMenu(x, y) {
   }).join('');
   box.innerHTML =
     '<div class="tab-menu-head">简网快捷菜单</div>' +
-    '<div class="tab-menu-item" data-global-act="search">🔍 打开统一搜索（Ctrl+F）</div>' +
     '<div class="tab-menu-item" data-global-act="newtab">＋ 新建标签</div>' +
     '<div class="tab-menu-item" data-global-act="incognito">🕶 新建无痕标签</div>' +
     (cts ? '<div class="tab-menu-sep"></div><div class="tab-menu-sep-title">容器标签</div>' + cts : '') +
@@ -818,8 +913,7 @@ function showChromeMenu(x, y) {
       evt.stopPropagation();
       const act = item.getAttribute('data-global-act');
       hideTabMenu();
-      if (act === 'search') openCmdPalette();
-      else if (act === 'newtab') createTab();
+      if (act === 'newtab') createTab();
       else if (act === 'incognito') createIncognitoTab();
       else if (act === 'export-image') browserAPI.exportPageImage && browserAPI.exportPageImage(true);
       else if (act === 'export-video') browserAPI.exportPageVideo && browserAPI.exportPageVideo();
@@ -834,16 +928,20 @@ function showChromeMenu(x, y) {
 /* ---------------- 快捷菜单（三点）/ 主题 / 隐私模式 / 打印 / 搜索引擎 ---------------- */
 
 function engineList() {
-  const list = [
-    { key: 'baidu', name: '百度搜索', short: '百度' },
-    { key: 'bing', name: '必应搜索', short: '必应' }
+  const saved = (data.settings && Array.isArray(data.settings.searchEngines)) ? data.settings.searchEngines : [];
+  const list = saved.filter(function (e) { return e && e.url && e.url.indexOf('%s') !== -1; })
+    .map(function (e) { return { key: e.id, name: e.name, short: e.short || e.name, url: e.url }; });
+  if (list.length) return list;
+  // 兼容尚未迁移的旧数据
+  const legacy = [
+    { key: 'baidu', name: '百度搜索', short: '百度', url: SEARCH_ENGINES.baidu },
+    { key: 'bing', name: '必应搜索', short: '必应', url: SEARCH_ENGINES.bing }
   ];
-  const custom = String(data.settings.customSearchUrl || '').trim();
-  // 设置里没填过自己的搜索地址时，不显示与百度重复的「自定义搜索」
+  const custom = String((data.settings && data.settings.customSearchUrl) || '').trim();
   if (custom && custom.indexOf('%s') !== -1 && custom !== SEARCH_ENGINES.baidu) {
-    list.push({ key: 'custom', name: '自定义搜索', short: '自定义' });
+    legacy.push({ key: 'custom', name: '自定义搜索', short: '自定义', url: custom });
   }
-  return list;
+  return legacy;
 }
 
 function currentEngine() {
@@ -851,12 +949,25 @@ function currentEngine() {
   return engineList().find(function (e) { return e.key === key; }) || engineList()[0];
 }
 
+function engineTemplate(key) {
+  const list = engineList();
+  const e = list.find(function (x) { return x.key === key; });
+  return (e && e.url) || (list[0] && list[0].url) || SEARCH_ENGINES.baidu;
+}
+
 function applyHomeEngineLabel() {
   const e = currentEngine();
-  const btn = $('home-engine-btn');
-  if (btn) {
-    btn.textContent = e.short + ' ▾';
-    btn.title = '当前搜索引擎：' + e.name + '（点击切换）';
+  const box = $('home-engine-chips');
+  if (box) {
+    box.innerHTML = engineList().map(function (x) {
+      return '<button class="home-eng-chip' + (x.key === e.key ? ' on' : '') + '" data-eng="' +
+        escapeHtml(x.key) + '" title="' + escapeHtml(x.name) + '">' + escapeHtml(x.short) + '</button>';
+    }).join('') + '<button class="home-eng-chip manage" id="eng-manage" title="配置搜索引擎">＋ 管理</button>';
+    box.querySelectorAll('[data-eng]').forEach(function (btn) {
+      btn.addEventListener('click', function (evt) { evt.stopPropagation(); selectEngine(btn.getAttribute('data-eng')); });
+    });
+    const mg = $('eng-manage');
+    if (mg) mg.addEventListener('click', function () { openPanel('settings'); renderSettingsCat('engines'); });
   }
   const input = $('home-search-input');
   if (input) input.placeholder = '搜索' + e.short + '，或输入网址';
@@ -878,27 +989,41 @@ function showHomeEngineMenu() {
   }).join('') + '<div class="home-engine-tip">选择后立即生效，并同步为默认搜索引擎</div>';
   box.classList.remove('hidden');
   box.querySelectorAll('[data-eng]').forEach(function (el) {
-    el.addEventListener('click', async function (evt) {
-      evt.stopPropagation();
-      const key = el.getAttribute('data-eng');
-      hideHomeEngineMenu();
-      data.settings.searchEngine = key;
-      if (draft) draft.searchEngine = key;
-      applyHomeEngineLabel();
-      const se = $('set-engine');
-      if (se) se.value = key;
-      try {
-        const saved = await browserAPI.saveSettings({ searchEngine: key });
-        if (saved) data.settings = Object.assign({}, data.settings, saved);
-      } catch (err) { setStatus('搜索引擎切换失败'); return; }
-      setStatus('已切换为' + currentEngine().name);
-    });
+    el.addEventListener('click', function (evt) { evt.stopPropagation(); hideHomeEngineMenu(); selectEngine(el.getAttribute('data-eng')); });
   });
 }
 
+async function selectEngine(key) {
+  data.settings.searchEngine = key;
+  if (draft) draft.searchEngine = key;
+  applyHomeEngineLabel();
+  const se = $('set-engine');
+  if (se) se.value = key;
+  try {
+    const saved = await browserAPI.saveSettings({ searchEngine: key });
+    if (saved) data.settings = Object.assign({}, data.settings, saved);
+  } catch (err) { setStatus('搜索引擎切换失败'); return; }
+  setStatus('已切换为' + currentEngine().name);
+}
+
+const THEME_LIST = [
+  { key: 'light', name: '浅色', desc: '默认清爽', bg: '#f3f5f8', accent: '#2f6fed' },
+  { key: 'dark', name: '深色', desc: '柔和蓝灰', bg: '#12161f', accent: '#7aa5ff' },
+  { key: 'midnight', name: '午夜蓝', desc: '深蓝 + 青蓝', bg: '#0d1524', accent: '#5fc8ff' },
+  { key: 'violet', name: '暮光紫', desc: '暗紫 + 淡紫', bg: '#171326', accent: '#b48cff' },
+  { key: 'sepia', name: '护眼', desc: '纸张米黄', bg: '#f5efe3', accent: '#a9682f' },
+  { key: 'forest', name: '森林', desc: '低饱和绿', bg: '#eef3ec', accent: '#3f8b5b' }
+];
+
+function currentTheme() {
+  const key = data.settings.theme || 'light';
+  return THEME_LIST.find(function (t) { return t.key === key; }) || THEME_LIST[0];
+}
+
 function applyTheme() {
-  const dark = data.settings.theme === 'dark';
-  document.body.classList.toggle('theme-dark', dark);
+  const key = currentTheme().key;
+  THEME_LIST.forEach(function (t) { document.body.classList.remove('theme-' + t.key); });
+  if (key !== 'light') document.body.classList.add('theme-' + key);
 }
 
 function applyPrivacyIndicator() {
@@ -906,16 +1031,129 @@ function applyPrivacyIndicator() {
   if (btn) btn.classList.toggle('privacy-on', !!data.settings.privacyMode);
 }
 
-async function toggleTheme() {
-  const next = data.settings.theme === 'dark' ? 'light' : 'dark';
-  data.settings.theme = next;
-  if (draft) draft.theme = next;
+function hideThemeMenu() {
+  const box = $('theme-menu');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+}
+
+function renderThemeMenu() {
+  const box = $('theme-menu');
+  if (!box) return;
+  const cur = currentTheme().key;
+  box.innerHTML = '<div class="tab-menu-head">选择主题</div>' +
+    THEME_LIST.map(function (t) {
+      return '<div class="theme-item' + (t.key === cur ? ' on' : '') + '" data-theme="' + t.key + '">' +
+        '<span class="theme-swatch" style="background:' + t.bg + '"><i style="background:' + t.accent + '"></i></span>' +
+        '<span>' + escapeHtml(t.name) + '</span><span class="theme-item-sub">' + escapeHtml(t.desc) + '</span>' +
+        '<span class="theme-check">' + (t.key === cur ? '✓' : '') + '</span></div>';
+    }).join('') + '<div class="theme-tip">点一下立即预览，可反复切换；只影响浏览器外壳配色</div>';
+  box.querySelectorAll('[data-theme]').forEach(function (el) {
+    el.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      setTheme(el.getAttribute('data-theme'));
+      renderThemeMenu();
+    });
+  });
+}
+
+function showThemeMenu() {
+  const box = $('theme-menu');
+  const btn = $('btn-more');
+  if (!box || !btn) return;
+  hideTabMenu(); hideMoreMenu(); hideHomeEngineMenu(); hideWorkspacePopup(); hideTabsDropdown();
+  renderThemeMenu();
+  box.classList.remove('hidden');
+  const r = btn.getBoundingClientRect();
+  placeFloating(box, r.right - (box.offsetWidth || 228), r.bottom + 4);
+}
+
+async function setTheme(key) {
+  if (!THEME_LIST.some(function (t) { return t.key === key; })) return;
+  data.settings.theme = key;
+  if (draft) draft.theme = key;
   applyTheme();
   try {
-    const saved = await browserAPI.saveSettings({ theme: next });
+    const saved = await browserAPI.saveSettings({ theme: key });
     if (saved) data.settings = Object.assign({}, data.settings, saved);
   } catch (err) { /* 主题仍即时生效 */ }
-  setStatus(next === 'dark' ? '已切换到深色主题' : '已切换到浅色主题');
+  setStatus('已切换到「' + currentTheme().name + '」主题');
+}
+
+/* ---------------- 容器工作区：按容器分区，区内标签带编号 ---------------- */
+
+function hideWorkspacePopup() {
+  const box = $('workspace-popup');
+  if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
+}
+
+function workspaceGroups() {
+  const groups = [];
+  (data.containers || []).forEach(function (ct, i) {
+    groups.push({ ctId: ct.id, name: ct.name, color: ct.color || '',
+      no: ('0' + (i + 1)).slice(-2),
+      tabs: tabs.filter(function (t) { return t.containerId === ct.id; }) });
+  });
+  groups.push({ ctId: '', name: '常规工作区', color: '', no: '00',
+    tabs: tabs.filter(function (t) { return !t.containerId && !t.incognito; }) });
+  const incog = tabs.filter(function (t) { return t.incognito && !t.containerId; });
+  if (incog.length) groups.push({ ctId: '', name: '无痕工作区', color: '', no: '99', tabs: incog });
+  return groups;
+}
+
+function containerBadge(tab) {
+  const g = workspaceGroups().find(function (x) { return x.ctId && x.ctId === tab.containerId; });
+  if (!g) return '';
+  const i = g.tabs.findIndex(function (t) { return t.id === tab.id; });
+  return g.no + '-' + (i + 1);
+}
+
+function renderWorkspacePopup() {
+  const box = $('workspace-popup');
+  if (!box) return;
+  const groups = workspaceGroups();
+  let html = '<div class="ws-head">工作区 <span>按容器分区 · 共 ' + tabs.length + ' 个标签</span></div>';
+  groups.forEach(function (g) {
+    html += '<div class="ws-group"><div class="ws-group-head">' +
+      (g.color ? '<span class="ws-dot" style="background:' + escapeHtml(g.color) + '"></span>' : '') +
+      '<span class="ws-group-no">区 ' + g.no + '</span>' +
+      '<span class="ws-group-name">' + escapeHtml(g.name) + '</span>' +
+      '<span class="ws-group-count">' + g.tabs.length + ' 个</span>' +
+      (g.ctId ? '<button class="ws-add" data-ws-new="' + escapeHtml(g.ctId) + '">＋ 新标签</button>' : '') +
+      '</div>';
+    if (!g.tabs.length) html += '<div class="ws-empty">该工作区还没有标签</div>';
+    g.tabs.forEach(function (t, i) {
+      html += '<div class="ws-row' + (t.id === activeTabId ? ' active' : '') + '" data-ws-tab="' + escapeHtml(t.id) + '">' +
+        '<span class="ws-row-no">' + g.no + '-' + (i + 1) + '</span>' +
+        '<span class="ws-row-title">' + escapeHtml(t.title || '新标签页') + '</span></div>';
+    });
+    html += '</div>';
+  });
+  html += '<div class="ws-foot"><button class="btn btn-small" id="ws-manage">管理容器</button>' +
+    '<button class="btn btn-small" id="ws-refresh">刷新</button></div>';
+  box.innerHTML = html;
+  box.querySelectorAll('[data-ws-tab]').forEach(function (el) {
+    el.addEventListener('click', function () { hideWorkspacePopup(); selectTab(el.getAttribute('data-ws-tab')); });
+  });
+  box.querySelectorAll('[data-ws-new]').forEach(function (el) {
+    el.addEventListener('click', function () { hideWorkspacePopup(); createContainerTab(el.getAttribute('data-ws-new')); });
+  });
+  const mg = $('ws-manage');
+  if (mg) mg.addEventListener('click', function () { hideWorkspacePopup(); openPanel('settings'); renderSettingsCat('containers'); });
+  const rf = $('ws-refresh');
+  if (rf) rf.addEventListener('click', renderWorkspacePopup);
+}
+
+function showWorkspacePopup() {
+  const box = $('workspace-popup');
+  const btn = $('btn-workspace');
+  if (!box || !btn) return;
+  if (!box.classList.contains('hidden')) { hideWorkspacePopup(); return; }
+  hideTabMenu(); hideMoreMenu(); hideThemeMenu(); hideTabsDropdown(); hideHomeEngineMenu();
+  renderWorkspacePopup();
+  box.classList.remove('hidden');
+  const r = btn.getBoundingClientRect();
+  box.style.left = Math.max(6, Math.min(r.left, window.innerWidth - (box.offsetWidth || 330) - 8)) + 'px';
+  box.style.top = (r.bottom + 4) + 'px';
 }
 
 async function togglePrivacyMode() {
@@ -950,15 +1188,14 @@ function showMoreMenu() {
   const btn = $('btn-more');
   if (!box || !btn) return;
   hideTabMenu(); hideHomeEngineMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideUsMenu();
-  const dark = data.settings.theme === 'dark';
   const privacy = !!data.settings.privacyMode;
+  const th = currentTheme();
   box.innerHTML = '<div class="tab-menu-head">快捷菜单</div>' +
-    '<div class="tab-menu-item" data-more="theme">🌗 切换主题<span class="more-menu-state">' + (dark ? '深色' : '浅色') + '</span></div>' +
+    '<div class="tab-menu-item" data-more="theme">🎨 主题<span class="more-menu-state">' + escapeHtml(th.name) + '</span></div>' +
     '<div class="tab-menu-item' + (privacy ? ' checked' : '') + '" data-more="privacy">🛡 隐私模式<span class="more-menu-state">' + (privacy ? '已开启' : '已关闭') + '</span></div>' +
     '<div class="tab-menu-item" data-more="incognito">🕶 新建无痕标签<span class="more-menu-state">Ctrl+N</span></div>' +
-    '<div class="tab-menu-item" data-more="print">🖨 打印当前网页<span class="more-menu-state">Ctrl+P</span></div>' +
     '<div class="tab-menu-sep"></div>' +
-    '<div class="tab-menu-item" data-more="search">🔍 统一搜索<span class="more-menu-state">Ctrl+F</span></div>' +
+    '<div class="tab-menu-item" data-more="find">🔎 在当前网页查找<span class="more-menu-state">Ctrl+Shift+F</span></div>' +
     '<div class="tab-menu-item" data-more="settings">⚙ 设置</div>' +
     '<div class="tab-menu-item" data-more="about">ℹ 关于简网</div>';
   box.classList.remove('hidden');
@@ -969,11 +1206,10 @@ function showMoreMenu() {
       evt.stopPropagation();
       const act = item.getAttribute('data-more');
       hideMoreMenu();
-      if (act === 'theme') toggleTheme();
+      if (act === 'theme') showThemeMenu();
       else if (act === 'privacy') togglePrivacyMode();
       else if (act === 'incognito') createIncognitoTab();
-      else if (act === 'print') printCurrentPage();
-      else if (act === 'search') openCmdPalette();
+      else if (act === 'find') openFindBar();
       else if (act === 'settings') openPanel('settings');
       else if (act === 'about') openAboutPanel();
     });
@@ -1225,6 +1461,11 @@ function selectTab(id) {
   if (tab.webview && tab.webview.getWebContentsId && browserAPI.setActiveGuest) {
     try { browserAPI.setActiveGuest(tab.webview.getWebContentsId()); } catch (err) { /* 忽略 */ }
   }
+  // 查找条打开时切换标签，重新对当前网页执行查找
+  const fb = $('find-bar');
+  if (fb && !fb.classList.contains('hidden') && findState.text) {
+    setTimeout(function () { runFind(true); }, 350);
+  }
 }
 
 /* ---------------- 内置用户脚本：注入执行（主世界） ---------------- */
@@ -1433,6 +1674,17 @@ function createWebview(tab, initialUrl) {
   // Chromium 上报网页声明的图标，按域名缓存后用于标签/收藏/首页
   webview.addEventListener('page-favicon-updated', function (evt) {
     captureFavicon(tab, webview, evt && evt.favicons);
+  });
+
+  // 网页内文本查找：只处理当前查找请求的计数与高亮序号
+  webview.addEventListener('found-in-page', function (evt) {
+    const r = evt && evt.result;
+    if (!r || !findState.text || webview !== findGuest()) return;
+    // Chromium 会用后续请求覆盖前一次查找，这里接受最新结果而不按 requestId 丢弃
+    if (r.requestId) findState.requestId = r.requestId;
+    findState.matches = r.matches || 0;
+    findState.active = r.activeMatchOrdinal || 0;
+    updateFindCount();
   });
 
   webview.addEventListener('did-fail-load', function (evt) {
@@ -2785,6 +3037,7 @@ const SETTINGS_CATS = [
   { key: 'general', label: '常规' },
   { key: 'download', label: '下载' },
   { key: 'home', label: '首页' },
+  { key: 'engines', label: '搜索引擎' },
   { key: 'security', label: '安全' },
   { key: 'privacy', label: '隐私与数据' },
   { key: 'apps', label: '常用程序' },
@@ -3048,8 +3301,102 @@ function openAboutPanel() {
   renderSettingsPane();
 }
 
+/* ---------------- 设置：搜索引擎配置 ---------------- */
+
+function enginesPaneList() {
+  return (data.settings.searchEngines || engineList()).map(function (e) {
+    return { id: e.id || e.key, name: e.name, short: e.short || e.name, url: e.url };
+  });
+}
+
+function collectEnginesFromPane() {
+  const list = [];
+  const body = $('panel-body');
+  if (!body) return list;
+  body.querySelectorAll('.eng-row').forEach(function (row) {
+    const name = row.querySelector('.eng-name').value.trim();
+    const short = row.querySelector('.eng-short').value.trim();
+    const url = row.querySelector('.eng-url').value.trim();
+    if (!/^https?:\/\//i.test(url) || url.indexOf('%s') === -1) return;
+    list.push({ id: row.getAttribute('data-eng-id'), name: name || '未命名引擎',
+      short: short || name.slice(0, 4), url: url });
+  });
+  return list;
+}
+
+async function saveEngines(list) {
+  if (!list.length) { setStatus('至少保留一个含 %s 的搜索地址'); return false; }
+  const payload = { searchEngines: list };
+  if (!list.some(function (e) { return e.id === data.settings.searchEngine; })) payload.searchEngine = list[0].id;
+  try {
+    const saved = await browserAPI.saveSettings(payload);
+    if (saved) data.settings = Object.assign({}, data.settings, saved);
+    if (draft) {
+      draft.searchEngines = JSON.parse(JSON.stringify(data.settings.searchEngines || list));
+      draft.searchEngine = data.settings.searchEngine;
+    }
+    applyHomeEngineLabel();
+    setStatus('搜索引擎已保存');
+    return true;
+  } catch (err) { setStatus('保存搜索引擎失败'); return false; }
+}
+
+function enginesPaneHtml() {
+  const list = enginesPaneList();
+  const cur = data.settings.searchEngine;
+  const rows = list.map(function (e, i) {
+    return '<div class="eng-row" data-eng-i="' + i + '" data-eng-id="' + escapeHtml(e.id) + '">' +
+      '<input class="eng-name" type="text" placeholder="名称" value="' + escapeHtml(e.name) + '">' +
+      '<input class="eng-short" type="text" placeholder="简称" value="' + escapeHtml(e.short) + '">' +
+      '<input class="eng-url" type="text" placeholder="https://…?q=%s" value="' + escapeHtml(e.url) + '">' +
+      '<button class="btn btn-small' + (e.id === cur ? ' btn-primary' : '') + '" data-eng-default="' + i + '">' +
+      (e.id === cur ? '当前默认' : '设为默认') + '</button>' +
+      '<button class="btn btn-small btn-danger" data-eng-del="' + i + '" title="删除">×</button></div>';
+  }).join('');
+  return '<div class="panel-section"><h3>搜索引擎</h3>' +
+    '<div class="row-meta" style="margin-bottom:10px">搜索地址必须包含 %s（关键词占位符）。首页引擎按钮、地址栏搜索与默认搜索都使用这里的配置。</div>' +
+    rows +
+    '<div class="form-row" style="margin-top:10px"><button class="btn" id="eng-add">＋ 新增引擎</button>' +
+    '<button class="btn btn-primary" id="eng-save">保存引擎</button></div>' +
+    '<div class="row-meta">示例：https://www.google.com/search?q=%s · https://www.sogou.com/web?query=%s · https://duckduckgo.com/?q=%s</div></div>';
+}
+
+function bindEnginesPane() {
+  const refresh = function () { renderSettingsPane(); };
+  const add = $('eng-add');
+  if (add) add.addEventListener('click', async function () {
+    const list = collectEnginesFromPane();
+    list.push({ id: uid('eng'), name: '新引擎', short: '新', url: 'https://example.com/search?q=%s' });
+    if (await saveEngines(list)) refresh();
+  });
+  const save = $('eng-save');
+  if (save) save.addEventListener('click', async function () {
+    if (await saveEngines(collectEnginesFromPane())) refresh();
+  });
+  $('panel-body').querySelectorAll('[data-eng-default]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const list = collectEnginesFromPane();
+      const i = Number(btn.getAttribute('data-eng-default'));
+      if (!list[i]) return;
+      data.settings.searchEngine = list[i].id;
+      await saveEngines(list);
+      const se = $('set-engine');
+      if (se) se.value = data.settings.searchEngine;
+      refresh();
+    });
+  });
+  $('panel-body').querySelectorAll('[data-eng-del]').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const list = collectEnginesFromPane();
+      list.splice(Number(btn.getAttribute('data-eng-del')), 1);
+      if (await saveEngines(list)) refresh();
+    });
+  });
+}
+
 function settingsPaneHtml(cat) {
   if (cat === 'about') return aboutPaneHtml();
+  if (cat === 'engines') return enginesPaneHtml();
   if (cat === 'scenes') return scenesPaneHtml();
   if (cat === 'apps') return appsPaneHtml();
   if (cat === 'containers') return containersPaneHtml();
@@ -3118,14 +3465,12 @@ function settingsPaneHtml(cat) {
   return '<div class="panel-section"><h3>基本设置</h3>' +
     '<div class="form-row"><input id="set-homepage" type="text" placeholder="自定义首页网址（留空使用内置首页）" value="' + escapeHtml(draft.homepageUrl || '') + '"></div>' +
     '<div class="form-row">' +
-    '<select id="set-engine">' +
-    '<option value="baidu">百度搜索</option>' +
-    '<option value="bing">必应搜索</option>' +
-    '<option value="custom">自定义搜索</option>' +
-    '</select>' +
-    '<input id="set-custom" type="text" placeholder="搜索地址，%s 代表关键词" value="' + escapeHtml(draft.customSearchUrl || '') + '">' +
+    '<select id="set-engine">' + engineList().map(function (e) {
+      return '<option value="' + escapeHtml(e.key) + '">' + escapeHtml(e.name) + '</option>';
+    }).join('') + '</select>' +
+    '<button class="btn btn-small" id="open-engines-cat">管理搜索引擎</button>' +
     '</div>' +
-    '<div class="row-meta">修改后点右上角的保存图标生效</div></div>';
+    '<div class="row-meta">默认搜索引擎 · 可到「搜索引擎」分类添加自己的搜索地址；修改后点右上角的保存图标生效</div></div>';
 }
 
 function refreshDefaultStatus() {
@@ -3278,6 +3623,9 @@ function bindSettingsPane() {
   const openUs = $('open-userscripts-panel');
   if (openUs) openUs.addEventListener('click', function () { openPanel('userscripts'); });
   if (settingsCat === 'about') bindAboutPane();
+  if (settingsCat === 'engines') bindEnginesPane();
+  const engCat = $('open-engines-cat');
+  if (engCat) engCat.addEventListener('click', function () { collectSettingsDraft(); renderSettingsCat('engines'); });
 
   const exBtn = $('data-export');
   if (exBtn) exBtn.addEventListener('click', async function () {
@@ -3358,6 +3706,10 @@ function renderSettingsPane() {
 
 async function saveSettingsDraft() {
   collectSettingsDraft();
+  // 引擎在「搜索引擎」分类里独立即时保存，这里同步最新值，避免被旧草稿覆盖
+  if (data.settings && data.settings.searchEngines) {
+    draft.searchEngines = JSON.parse(JSON.stringify(data.settings.searchEngines));
+  }
   try {
     const saved = await browserAPI.saveSettings(draft);
     data.settings = saved;
@@ -3893,7 +4245,13 @@ function bindEvents() {
         !moreMenu.contains(evt.target) && !evt.target.closest('#btn-more')) hideMoreMenu();
     const engMenu = $('home-engine-menu');
     if (engMenu && !engMenu.classList.contains('hidden') &&
-        !engMenu.contains(evt.target) && !evt.target.closest('#home-engine-btn')) hideHomeEngineMenu();
+        !engMenu.contains(evt.target) && !evt.target.closest('#home-engine-chips')) hideHomeEngineMenu();
+    const themeMenu = $('theme-menu');
+    if (themeMenu && !themeMenu.classList.contains('hidden') &&
+        !themeMenu.contains(evt.target) && !evt.target.closest('#btn-more')) hideThemeMenu();
+    const wsPop = $('workspace-popup');
+    if (wsPop && !wsPop.classList.contains('hidden') &&
+        !wsPop.contains(evt.target) && !evt.target.closest('#btn-workspace')) hideWorkspacePopup();
     const box = $('bm-dropdown');
     if (!box || box.classList.contains('hidden')) return;
     if (box.contains(evt.target) || evt.target.closest('.bm-folder-btn')) return;
@@ -3901,7 +4259,7 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', function (evt) {
-    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); }
+    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); hideThemeMenu(); hideWorkspacePopup(); closeFindBar(); }
   });
 
   $('tabs').addEventListener('click', function (evt) {
@@ -3971,13 +4329,21 @@ function bindEvents() {
     if (box && !box.classList.contains('hidden')) hideMoreMenu();
     else showMoreMenu();
   });
-  $('home-engine-btn').addEventListener('click', function (evt) {
+  $('btn-workspace').addEventListener('click', function (evt) {
     evt.stopPropagation();
-    const box = $('home-engine-menu');
-    if (box && !box.classList.contains('hidden')) hideHomeEngineMenu();
-    else showHomeEngineMenu();
+    showWorkspacePopup();
   });
   $('panel-close').addEventListener('click', closePanel);
+
+  // 网页内文本查找
+  $('find-input').addEventListener('input', function () { runFind(true); });
+  $('find-input').addEventListener('keydown', function (evt) {
+    if (evt.key === 'Enter') { evt.preventDefault(); findStep(!evt.shiftKey); }
+    else if (evt.key === 'Escape') { evt.preventDefault(); closeFindBar(); }
+  });
+  $('find-next').addEventListener('click', function () { findStep(true); });
+  $('find-prev').addEventListener('click', function () { findStep(false); });
+  $('find-close').addEventListener('click', closeFindBar);
   $('panel-save').addEventListener('click', saveSettingsDraft);
 
   // 托盘右键菜单改动开关时，同步设置页与本地草稿，避免两处状态不一致
@@ -4028,11 +4394,17 @@ function bindEvents() {
   document.addEventListener('keydown', function (evt) {
     const ctrl = evt.ctrlKey || evt.metaKey;
     const k = String(evt.key || '').toLowerCase();
+    if (ctrl && evt.shiftKey && k === 'f') { evt.preventDefault(); handleShortcut('find-page'); return; }
     if (ctrl && !evt.shiftKey) {
       const map = { t: 'new-tab', w: 'close-tab', r: 'reload', l: 'focus-address', f: 'command-palette', n: 'incognito-tab', p: 'print' };
       if (map[k]) { evt.preventDefault(); handleShortcut(map[k]); return; }
     } else if (ctrl && k === 'tab') {
       evt.preventDefault(); handleShortcut(evt.shiftKey ? 'prev-tab' : 'next-tab'); return;
+    }
+    if (k === 'f3') {
+      evt.preventDefault();
+      handleShortcut(evt.shiftKey ? 'find-prev' : 'find-next');
+      return;
     }
     if (evt.altKey && evt.key === 'ArrowLeft') {
       const tab = currentTab();
