@@ -1,5 +1,8 @@
 # 简网 SimpleWeb
-
+![输入图片说明](assets/1a9c6a6d95e99793aca11b558d929e71.png)
+![输入图片说明](assets/93c73858a9ba13ee342eb75dcc333643.png)
+![输入图片说明](assets/7560d0fef103d9b11128793e53c7de58.png)
+![输入图片说明](assets/cf77d88d00c4f40e4fffadc4643a242a.png)
 一个基于 Electron / Chromium 的轻量桌面浏览器：在一个窗口里把网页、程序、脚本、场景与容器工作区组织在一起。
 
 - 作者：linhongxiang（Gitee: linhx24）
