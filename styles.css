@@ -1304,6 +1304,16 @@ webview.visible { display: inline-flex; }
   background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer;
 }
 .ct-folder-exit:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+/* 每行关闭按钮：和「移出容器」并排，鼠标悬停时高亮为危险色 */
+.ct-folder-x {
+  flex: none; width: 20px; height: 20px; padding: 0; line-height: 1;
+  border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--muted); font-size: 14px; cursor: pointer;
+}
+.ct-folder-x:hover { color: var(--danger, #e5484d); border-color: var(--danger, #e5484d); background: rgba(229, 72, 77, .12); }
+/* 右键菜单里的禁用项（容器没有标签时） */
+.tab-menu-item.disabled { opacity: .45; cursor: default; }
+.tab-menu-item.disabled:hover { background: transparent; }
 .ct-folder-foot { display: flex; gap: 6px; padding: 8px 4px 2px; margin-top: 4px; border-top: 1px solid var(--border); }
 .ct-folder-foot .btn { flex: 1; font-size: 11px; }
 /* 设置 → 容器标签：使用步骤 */

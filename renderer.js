@@ -795,12 +795,8 @@ async function moveTabToContainer(tabId, ctId) {
   if (target.webview) { target.webview.remove(); target.webview = null; target.webviewReady = false; }
   if (target.url) navigateTab(tabId, target.url);
   else renderTabs();
+  // 容器归属只按当前标签手工归纳，不再按域名自动归入
   setStatus('已移到容器「' + ctName + '」，使用独立登录分区');
-  // 移入即记住该域名，下次打开同域名自动归入同一容器
-  if (/^https?:\/\//i.test(target.url || '')) {
-    const ok = await rememberDomainRule(target.url, ctId);
-    if (ok) showToast('容器分区', '已记住 ' + hostOfUrl(target.url) + ' → 「' + ctName + '」', 'done');
-  }
 }
 
 // 批量关闭标签：移除 webview、修正 activeTabId，再刷新显示
@@ -856,7 +852,7 @@ function showTabMenu(id, x, y) {
       '<span class="ct-dot" style="background:' + escapeHtml(c.color) + '"></span>移到容器「' + escapeHtml(c.name) + '」</div>';
   }).join('');
   const inCt = !!tab.containerId;
-  // 移入容器即自动记住域名；这里只保留「移出容器」，不重复提供记忆菜单
+  // 容器归属只做手工归纳：只提供「移出容器」，不做域名记忆
   const ctActions = inCt ? '<div class="tab-menu-item" data-tab-act="ct-exit">↩ 移出容器</div>' : '';
   box.innerHTML =
     '<div class="tab-menu-head" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</div>' +
@@ -1121,7 +1117,7 @@ async function setTheme(key) {
   setStatus('已切换到「' + currentTheme().name + '」主题');
 }
 
-/* ---------------- 域名 → 容器 自动分区规则 ---------------- */
+/* ---------------- 容器分区 ---------------- */
 
 function hostOfUrl(url) {
   try {
@@ -1135,56 +1131,15 @@ function containerName(ctId) {
   return c ? c.name : ctId;
 }
 
-// 精确匹配域名，或匹配其子域名（如 baidu.com 可匹配 tieba.baidu.com）
-function containerRuleFor(url) {
-  const host = hostOfUrl(url);
-  if (!host) return null;
-  const containers = data.containers || [];
-  const rules = data.containerRules || [];
-  for (let i = 0; i < rules.length; i++) {
-    const r = rules[i];
-    if (!r || !r.host || !containers.some(function (c) { return c.id === r.containerId; })) continue;
-    if (host === r.host || host.slice(-(r.host.length + 1)) === '.' + r.host) return r;
-  }
-  return null;
-}
-
-// 打开网址时按域名规则自动归入容器：必须在创建 webview 之前设置 containerId，分区才生效
-function applyContainerRuleToTab(tab) {
-  if (!tab || tab.incognito || tab.containerId) return false;
-  if (!/^https?:\/\//i.test(tab.url || '')) return false;
-  const rule = containerRuleFor(tab.url);
-  if (!rule) return false;
-  tab.containerId = rule.containerId;
-  tab.partition = 'persist:jw-ct-' + rule.containerId;
-  if (tab.webview) { tab.webview.remove(); tab.webview = null; tab.webviewReady = false; }
-  return true;
-}
-
 async function persistContainerRules(list) {
   try {
     const saved = await browserAPI.saveContainerRules(list);
     data.containerRules = saved || list;
-  } catch (err) { setStatus('域名规则保存失败'); }
+  } catch (err) { setStatus('容器规则保存失败'); }
   return data.containerRules || [];
 }
 
-async function rememberDomainRule(url, ctId) {
-  const host = hostOfUrl(url);
-  if (!host || !ctId) return false;
-  const rules = (data.containerRules || []).filter(function (r) { return r.host !== host; });
-  rules.push({ host: host, containerId: ctId });
-  await persistContainerRules(rules);
-  return true;
-}
-
-async function forgetDomainRule(url) {
-  const host = hostOfUrl(url);
-  if (!host) return;
-  await persistContainerRules((data.containerRules || []).filter(function (r) { return r.host !== host; }));
-}
-
-// 移出容器：退回常规分区，并移除该域名的自动分区规则（否则下次打开又会归入）
+// 移出容器：退回常规分区（仅针对该标签，不影响其它标签）
 async function unassignContainer(tabId) {
   const tab = getTab(tabId);
   if (!tab || !tab.containerId) return;
@@ -1193,25 +1148,48 @@ async function unassignContainer(tabId) {
   tab.partition = 'persist:wbrowser';
   tab.incognito = false;
   if (tab.webview) { tab.webview.remove(); tab.webview = null; tab.webviewReady = false; }
-  await forgetDomainRule(url);
   if (url) navigateTab(tabId, url);
   else renderTabs();
   setStatus('已移出容器，退回常规分区');
-  showToast('容器分区', '已移出容器，并移除该域名的自动分区规则', 'done');
 }
 
 /* ---------------- 容器收纳：标签栏里的容器文件夹 ---------------- */
 
 let ctFolderMenuId = null;
+let ctFolderAnchorId = null;
+let ctFolderCtxId = null;
 
 function hideCtFolderMenu() {
   const box = $('ct-folder-menu');
   if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
   ctFolderMenuId = null;
+  ctFolderAnchorId = null;
+}
+
+function hideCtFolderCtx() {
+  const box = $('ct-folder-ctx');
+  if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+  ctFolderCtxId = null;
 }
 
 function ctFolderMembers(ctId) {
   return tabs.filter(function (t) { return t.containerId === ctId && !t.pinned; });
+}
+
+// 容器级操作：关闭 / 移出 该容器下的全部标签
+function closeContainerAllTabs(ctId) {
+  const ids = ctFolderMembers(ctId).map(function (t) { return t.id; });
+  if (!ids.length) { setStatus('该容器没有可关闭的标签'); return; }
+  closeTabsByIds(ids);
+  setStatus('已关闭「' + containerName(ctId) + '」容器的 ' + ids.length + ' 个标签');
+}
+
+async function unassignContainerAllTabs(ctId) {
+  const ids = ctFolderMembers(ctId).map(function (t) { return t.id; });
+  if (!ids.length) { setStatus('该容器没有可移出的标签'); return; }
+  hideCtFolderMenu();
+  for (const id of ids) await unassignContainer(id);
+  setStatus('已移出「' + containerName(ctId) + '」容器的 ' + ids.length + ' 个标签');
 }
 
 function renderCtFolderMenu(ctId, anchor) {
@@ -1222,12 +1200,14 @@ function renderCtFolderMenu(ctId, anchor) {
   const color = ct && ct.color ? ct.color : '#4c8dff';
   const members = ctFolderMembers(ctId);
   ctFolderMenuId = ctId;
+  ctFolderAnchorId = ctId;
   box.innerHTML = '<div class="tabs-dd-head"><span><span class="ct-folder-dot" style="background:' + escapeHtml(color) +
     '"></span><span class="ct-folder-title-name">' + escapeHtml(name) + '</span></span><span>' + members.length + ' 个标签</span></div>' +
     (members.length ? members.map(function (t) {
       return '<div class="tabs-dd-item' + (t.id === activeTabId ? ' active' : '') + '" data-ct-tab="' + escapeHtml(t.id) + '">' +
         (t.url ? siteIconHtml(t.url, 'dd-favicon', (t.title || '网').trim().charAt(0)) : HOME_ICON_HTML) +
         '<span class="tabs-dd-name">' + escapeHtml(t.title || '新标签页') + '</span>' +
+        '<button class="ct-folder-x" data-ct-close="' + escapeHtml(t.id) + '" title="关闭该标签">×</button>' +
         '<button class="ct-folder-exit" data-ct-exit="' + escapeHtml(t.id) + '" title="移出容器，退回常规标签">↩</button>' +
         '</div>';
     }).join('') : '<div class="tabs-dd-empty">该容器还没有标签</div>') +
@@ -1246,10 +1226,26 @@ function renderCtFolderMenu(ctId, anchor) {
       selectTab(id);
     });
   });
+  box.querySelectorAll('[data-ct-close]').forEach(function (btn) {
+    btn.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      const id = btn.getAttribute('data-ct-close');
+      closeTab(id);
+      // 关闭后刷新下拉内容，保持当前容器菜单可用
+      const anchorNow = $('tabs').querySelector('.ct-folder[data-ct-folder="' + ctId + '"]');
+      if (ctFolderMembers(ctId).length && anchorNow) renderCtFolderMenu(ctId, anchorNow);
+      else hideCtFolderMenu();
+    });
+  });
   box.querySelectorAll('[data-ct-exit]').forEach(function (btn) {
     btn.addEventListener('click', function (evt) {
       evt.stopPropagation();
-      unassignContainer(btn.getAttribute('data-ct-exit'));
+      unassignContainer(btn.getAttribute('data-ct-exit')).then(function () {
+        if (ctFolderMembers(ctId).length) {
+          const anchorNow = $('tabs').querySelector('.ct-folder[data-ct-folder="' + ctId + '"]');
+          if (anchorNow) renderCtFolderMenu(ctId, anchorNow); else hideCtFolderMenu();
+        } else hideCtFolderMenu();
+      });
     });
   });
   const nb = $('ct-folder-new');
@@ -1264,6 +1260,48 @@ function renderCtFolderMenu(ctId, anchor) {
     hideCtFolderMenu();
     openPanel('settings');
     renderSettingsCat('containers');
+  });
+}
+
+function showCtFolderCtx(ctId, x, y) {
+  const box = $('ct-folder-ctx');
+  if (!box) return;
+  hideTabMenu(); hideBookmarkDropdown(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideBmMore();
+  const n = ctFolderMembers(ctId).length;
+  ctFolderCtxId = ctId;
+  box.innerHTML =
+    '<div class="tab-menu-head">' + escapeHtml(containerName(ctId)) + ' 容器</div>' +
+    '<div class="tab-menu-item" data-ct-ctx="open">📂 展开标签列表</div>' +
+    '<div class="tab-menu-item" data-ct-ctx="new">＋ 在此容器新建标签</div>' +
+    '<div class="tab-menu-sep"></div>' +
+    '<div class="tab-menu-item' + (n ? '' : ' disabled') + '" data-ct-ctx="close-all">✕ 关闭全部标签（' + n + '）</div>' +
+    '<div class="tab-menu-item' + (n ? '' : ' disabled') + '" data-ct-ctx="exit-all">↩ 移出全部标签（' + n + '）</div>' +
+    '<div class="tab-menu-sep"></div>' +
+    '<div class="tab-menu-item" data-ct-ctx="manage">⚙ 管理容器</div>';
+  box.classList.remove('hidden');
+  placeFloating(box, x, y);
+  box.querySelectorAll('[data-ct-ctx]').forEach(function (item) {
+    item.addEventListener('click', function (evt) {
+      evt.stopPropagation();
+      const act = item.getAttribute('data-ct-ctx');
+      const id = ctFolderCtxId;
+      hideCtFolderCtx();
+      if (!id) return;
+      if (act === 'open') {
+        const folderEl = $('tabs').querySelector('.ct-folder[data-ct-folder="' + id + '"]');
+        if (folderEl) { hideCtFolderMenu(); renderCtFolderMenu(id, folderEl); }
+      } else if (act === 'new') {
+        createContainerTab(id);
+      } else if (act === 'close-all') {
+        closeContainerAllTabs(id);
+        hideCtFolderMenu();
+      } else if (act === 'exit-all') {
+        unassignContainerAllTabs(id);
+      } else if (act === 'manage') {
+        openPanel('settings');
+        renderSettingsCat('containers');
+      }
+    });
   });
 }
 
@@ -1841,8 +1879,6 @@ function navigateTab(id, input) {
   if (!url) return;
   tab.url = url;
   tab.isHome = false;
-  // 域名规则：下次打开该站点时自动归入记住的容器分区（在创建 webview 前完成）
-  const ruleApplied = applyContainerRuleToTab(tab);
   // 本地文件用内置网页控件（assets/viewer.html）浏览：Chromium 原生 PDF/视频/图片渲染，
   // 直接把 file://xxx.pdf 设为 webview.src 会 ERR_FAILED(-2) 毫无反应。
   const local = /^file:\/\//i.test(url) ? url : '';
@@ -1874,7 +1910,6 @@ function navigateTab(id, input) {
   renderTabs();
   updateToolbar();
   setStatus('正在加载 ' + url);
-  if (ruleApplied) showToast('容器分区', '「' + containerName(tab.containerId) + '」· 已按域名规则自动归入', 'done');
 }
 
 function createTab(url, title) {
@@ -3365,33 +3400,18 @@ function containersPaneHtml() {
     '<input id="ctn-color" type="color" value="#4c8dff" title="容器颜色"></div>' +
     '<div class="form-row" style="margin-top:10px"><button class="btn btn-small btn-primary" id="ctn-save">保存</button>' +
     '<button class="btn btn-small" id="ctn-cancel">取消</button></div></div>' : '';
-  const rules = (data.containerRules || []).map(function (r) {
-    return '<div class="ct-rule-row"><span class="ct-rule-host">' + escapeHtml(r.host) + '</span>' +
-      '<span class="ct-rule-arrow">→</span>' +
-      '<span class="ct-rule-ct">' + escapeHtml(containerName(r.containerId)) + '</span>' +
-      '<button class="btn btn-small btn-danger" data-ct-rule-del="' + escapeHtml(r.host) + '">删除</button></div>';
-  }).join('') || '<div class="empty">暂无域名规则</div>';
-  const ctOptions = (data.containers || []).map(function (c) {
-    return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + '</option>';
-  }).join('');
-  const rulesSection = '<div class="panel-section"><h3>域名分区规则</h3>' +
-    '<div class="row-meta" style="margin-bottom:10px">标签右键「移到容器」即自动记住该域名；下次打开同一域名（含子域名）时自动归入该容器。规则保存在本地，重新启动仍有效。右键「移出容器」会同时移除该域名的规则。</div>' +
-    '<div id="ct-rules">' + rules + '</div>' +
-    '<div class="form-row" style="margin-top:10px"><input id="ctr-host" type="text" placeholder="域名，如 baidu.com" style="flex:1;min-width:120px">' +
-    '<select id="ctr-ct">' + ctOptions + '</select>' +
-    '<button class="btn btn-small btn-primary" id="ctr-add">添加规则</button></div></div>';
   const guide = '<div class="panel-section"><h3>容器怎么用</h3>' +
     '<div class="ct-guide">' +
     '<div>1. 点「＋ 新建容器」建一个分区，比如「工作」「个人」。</div>' +
     '<div>2. 在标签栏空白处右键，选择新建该容器的标签，即可得到一个独立登录的标签。</div>' +
-    '<div>3. 想让某个网站固定走这个容器：在它的标签上右键 → 「移到容器」，会自动记住域名；以后打开同域名（含子域名）自动归入。</div>' +
-    '<div>4. 同容器的标签会自动收进标签栏的「容器文件夹」（显示容器名和颜色），点文件夹即可展开并选择里面的标签。</div>' +
-    '<div>5. 不想再用容器：在标签右键菜单，或点开文件夹后点标签右侧 ↩「移出容器」，同时移除该域名的自动规则。</div>' +
+    '<div>3. 把标签纳入容器：右键标签 → 「移到容器」，或直接把标签拖到标签栏的容器文件夹上。只对这一次手工归纳生效，不按域名自动归入。</div>' +
+    '<div>4. 同容器的标签会自动收进标签栏的「容器文件夹」（显示容器名和颜色），点文件夹即可展开并选择里面的标签；每行右侧 × 关闭该标签，↩ 移出容器。右键容器文件夹可「关闭全部标签」或「移出全部标签」。</div>' +
+    '<div>5. 不想再用容器：在标签右键菜单，或点开文件夹后点标签右侧 ↩「移出容器」。</div>' +
     '</div></div>';
   return '<div class="panel-section"><h3>容器标签</h3>' +
     '<div class="row-meta" style="margin-bottom:10px">每个容器使用独立 session 分区，可以同时登录同一个网站的多个账号。下面是完整用法，照着做一遍就会了。</div>' +
     '<div class="form-row" style="margin-bottom:10px"><button class="btn btn-small btn-primary" id="ctn-open">＋ 新建容器</button></div>' +
-    '<div id="ctn-list">' + list + '</div></div>' + guide + rulesSection + form;
+    '<div id="ctn-list">' + list + '</div></div>' + guide + form;
 }
 
 function aboutPaneHtml() {
@@ -3766,32 +3786,11 @@ function bindContainersPane() {
   $('panel-body').querySelectorAll('[data-ctn-del]').forEach(function (el) {
     el.addEventListener('click', async function () {
       const id = el.getAttribute('data-ctn-del');
-      if (!await appConfirm('删除容器不会清除其已保存的 Cookie，但已有容器标签会退回主分区，指向它的域名规则也会被移除。继续？', { title: '删除容器' })) return;
+      if (!await appConfirm('删除容器不会清除其已保存的 Cookie，但已有容器标签会退回主分区。继续？', { title: '删除容器' })) return;
       const saved = await browserAPI.saveContainers((data.containers || []).filter(function (x) { return x.id !== id; }));
       data.containers = saved || [];
       renderSettingsPane();
       renderTabs();
-    });
-  });
-  const add = $('ctr-add');
-  if (add) add.addEventListener('click', async function () {
-    const raw = ($('ctr-host').value || '').trim().toLowerCase().replace(/^https?:\/\//, '')
-      .replace(/^www\./, '').split('/')[0].split('?')[0];
-    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw)) { setStatus('请填写有效域名，如 baidu.com'); return; }
-    const ctId = $('ctr-ct') ? $('ctr-ct').value : '';
-    if (!ctId) { setStatus('请先新建一个容器'); return; }
-    const rules = (data.containerRules || []).filter(function (r) { return r.host !== raw; });
-    rules.push({ host: raw, containerId: ctId });
-    await persistContainerRules(rules);
-    renderSettingsPane();
-    setStatus('已记住 ' + raw + ' → 「' + containerName(ctId) + '」');
-  });
-  $('panel-body').querySelectorAll('[data-ct-rule-del]').forEach(function (el) {
-    el.addEventListener('click', async function () {
-      const host = el.getAttribute('data-ct-rule-del');
-      await persistContainerRules((data.containerRules || []).filter(function (r) { return r.host !== host; }));
-      renderSettingsPane();
-      setStatus('已删除 ' + host + ' 的分区规则');
     });
   });
 }
@@ -4521,6 +4520,9 @@ function bindEvents() {
     const ctMenu = $('ct-folder-menu');
     if (ctMenu && !ctMenu.classList.contains('hidden') &&
         !ctMenu.contains(evt.target) && !evt.target.closest('.ct-folder')) hideCtFolderMenu();
+    const ctCtx = $('ct-folder-ctx');
+    if (ctCtx && !ctCtx.classList.contains('hidden') &&
+        !ctCtx.contains(evt.target) && !evt.target.closest('.ct-folder')) hideCtFolderCtx();
     const box = $('bm-dropdown');
     if (!box || box.classList.contains('hidden')) return;
     if (box.contains(evt.target) || evt.target.closest('.bm-folder-btn')) return;
@@ -4528,10 +4530,10 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', function (evt) {
-    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); hideThemeMenu(); hideCtFolderMenu(); closeFindBar(); }
+    if (evt.key === 'Escape') { hideTabMenu(); hideBmMenu(); hideBmMore(); hideTabsDropdown(); hideExtPopup(); hideUsMenu(); hideMoreMenu(); hideHomeEngineMenu(); hideThemeMenu(); hideCtFolderMenu(); hideCtFolderCtx(); closeFindBar(); }
   });
 
-  // 把标签（含首页标签）拖到容器文件夹上，即纳入该容器并记住域名
+  // 把标签（含首页标签）拖到容器文件夹上，即纳入该容器（仅本标签，手工归纳）
   let tabDragId = null;
   $('tabs').addEventListener('dragstart', function (evt) {
     const tabEl = evt.target.closest && evt.target.closest('.tab[data-id]');
@@ -4593,7 +4595,8 @@ function bindEvents() {
     if (folderEl) {
       evt.preventDefault();
       evt.stopPropagation();
-      toggleCtFolderMenu(folderEl.getAttribute('data-ct-folder'), folderEl);
+      hideCtFolderMenu();
+      showCtFolderCtx(folderEl.getAttribute('data-ct-folder'), evt.clientX, evt.clientY);
       return;
     }
     const tabEl = evt.target.closest('.tab');
