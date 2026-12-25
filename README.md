@@ -1,89 +1,82 @@
-# 简网 SimpleWeb
-![输入图片说明](assets/1a9c6a6d95e99793aca11b558d929e71.png)
-![输入图片说明](assets/93c73858a9ba13ee342eb75dcc333643.png)
-![输入图片说明](assets/7560d0fef103d9b11128793e53c7de58.png)
-![输入图片说明](assets/cf77d88d00c4f40e4fffadc4643a242a.png)
-一个基于 Electron / Chromium 的轻量桌面浏览器：在一个窗口里把网页、程序、脚本、场景与容器工作区组织在一起。
+# SimpleWeb · 简网
 
-- 作者：linhongxiang（Gitee: linhx24）
-- 仓库：https://gitee.com/linhx24/simple-viewer.git
-- 许可：[CC BY-NC 4.0](LICENSE)（署名-非商业性使用，禁止商业使用）
-- 环境：Windows · Electron 33 / Chromium 130 · 原生 HTML/CSS/JS，无前端框架
+> **Minimal by design. Customizable by nature. Extensible by script.**
+> 简约 · 自定义 · 可扩展 — a lightweight desktop browser that stays out of your way.
 
-## 功能
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/license-CC%20BY--NC%204.0-blue.svg)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6.svg)](#quick-start)
+[![Electron 33](https://img.shields.io/badge/Electron-33-47848F.svg)](#quick-start)
 
-- 多标签 / 固定标签 / 无痕标签 / 容器标签（独立会话分区，可同时登录多账号）
-- 地址栏搜索与直达、首页可配置搜索引擎、网页内文本查找（上一个/下一个）
-- `Ctrl+F` 统一搜索：命令、标签、收藏、历史、首页网址与程序、常用程序、场景
-- 6 套主题、隐私模式、容器工作区分区、场景工作台、内置用户脚本（GM_* 兼容）
-- 收藏夹（命名 / 子文件夹 / 拖拽 / 图标）、历史按日期归档、可配置下载目录与下载提示
-- 网页另存为 HTML / 长图、导出图片与视频、CDP 录屏生成 MJPEG AVI
-- 拖入 PDF / 视频 / 音频 / 图片，用内置网页控件浏览
-- F12 开发者工具、打印、密码保险库（safeStorage + AES-256-GCM）、会话恢复
+A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no frontend framework, no telemetry, no account**. Tabs, bookmarks, apps, userscripts and isolated workspaces live together in one clean window, so you can shape the browser around your workflow instead of adapting to someone else's.
 
-## 快速开始
-
-```bash
-npm install
-npm install --prefix tools/rcedit rcedit
-npm start              # 开发模式
-npm run build          # 生成 dist/SimpleWeb/SimpleWeb.exe
-npm run shortcut       # 可选：生成桌面快捷方式「简网」
-```
-
-## 数据与隐私
-
-收藏、历史、密码、Cookie、会话与图标缓存都存放在 `%APPDATA%\w-browser\wbrowser-data.json`，不在仓库内，也不随软件发布。仓库采用白名单式 `.gitignore`，不含任何个人数据、本机路径或构建产物。
-
-## 许可证
-
-**[CC BY-NC 4.0](LICENSE)** · <https://creativecommons.org/licenses/by-nc/4.0/>
-
-| | 说明 |
-| --- | --- |
-| 允许 | 非商业目的下复制、修改、分发（须保留署名、许可链接与修改说明） |
-| 禁止 | 以商业利益或金钱报酬为主要目的的使用；商用须作者书面授权 |
-| 再分发 | 必须完整保留 LICENSE 文件并注明开源地址 |
-
-该协议不是 OSI 认证的开源许可证，本项目为「源码可见、仅供非商业使用」。GPL / MIT / Apache 都允许商业使用，故未选用。
+**中文简介**：简网是一款基于 Electron / Chromium 的轻量桌面浏览器，坚持「简约、自定义、可扩展」：多标签、容器与场景工作区、统一搜索、内置用户脚本（含 TKScript 常用模板）、网页保存与录屏，全部本地存储，无框架、无账号、无追踪。
 
 ---
 
-# SimpleWeb (简网)
+## Screenshots
 
-A lightweight desktop browser built on Electron / Chromium — organize web pages, apps, userscripts, scenes and container workspaces in one window.
+| | |
+| --- | --- |
+| ![Home & quick search](assets/1a9c6a6d95e99793aca11b558d929e71.png) | ![Tabs & containers](assets/93c73858a9ba13ee342eb75dcc333643.png) |
+| ![Settings & themes](assets/7560d0fef103d9b11128793e53c7de58.png) | ![Userscripts & scenes](assets/cf77d88d00c4f40e4fffadc4643a242a.png) |
 
-- Author: linhongxiang (Gitee: linhx24)
-- Repository: https://gitee.com/linhx24/simple-viewer.git
-- License: [CC BY-NC 4.0](LICENSE) — attribution, non-commercial use only
-- Stack: Windows · Electron 33 / Chromium 130 · plain HTML/CSS/JS, no frontend framework
+---
 
-## Features
+## Why SimpleWeb?
 
-- Tabs, pinned tabs, incognito tabs, container tabs (isolated sessions for multiple logins)
-- Address-bar search, configurable search engines, in-page find with next/previous
-- `Ctrl+F` unified search across commands, tabs, bookmarks, history, homepage links/apps, apps and scenes
-- 6 themes, privacy mode, container workspaces, scenes, built-in userscripts (GM_* compatible)
-- Bookmarks with folders / drag-and-drop / favicons, dated history, configurable downloads
-- Save page as HTML / full-page image, export images & videos, CDP screencast to MJPEG AVI
-- Drag in PDF / video / audio / images to view with the built-in web viewer
-- DevTools (F12), printing, encrypted password vault, session restore
+### 🪶 Minimal
+- Frameless, distraction-free chrome; 6 built-in themes (light, midnight, sepia, forest, violet and more)
+- No background services, no sign-in prompt, no bundled search ads
+- English / 中文 interface switch in **Settings → Interface language**
+- Smart address bar: type a URL or keyword, press **Enter** or click **Go**; live suggestions from tabs, bookmarks and history (`↑` `↓` `Esc`)
+
+### 🎛 Customizable
+- **Search engines**: add any template containing `%s`, set your default, organize them in homepage categories
+- **Homepage & bookmarks**: folders, drag-and-drop reordering, favicons, custom local apps and shortcuts
+- **Scenes**: bundle URLs, apps, userscripts and a container into one workspace and switch context in one click
+- **Containers**: isolated sessions (`partition`) so you can stay logged into multiple accounts on the same site, with automatic domain rules
+- **Quick search (`Ctrl+F`)**: jump to commands, tabs, bookmarks, history, apps and scenes from one box
+
+### 🧩 Extensible
+- **Built-in userscript engine** — install `.user.js` files or one-click templates from **Settings → Userscripts → Template library**, with `GM_*` compatibility (`GM_addStyle`, `GM_getValue`/`setValue`, `GM_setClipboard`, `GM_openInTab`, `GM_notification`, `GM_xmlhttpRequest`, `unsafeWindow`, `GM_info`)
+- **TKScript templates included (8)** — text-copy unlock (site-specific & universal), direct link redirect, remove page watermarks, remove DevTools interceptor, auto-expand full articles, Qiangzhi captcha solver, Iconfont CDN HTTP button (adapted from [WindRunnerMax/TKScript](https://github.com/WindRunnerMax/TKScript))
+- **Unpacked Chrome extensions** (`manifest.json`) and manual script execution from the toolbar JS menu
+
+### 🛠 Practical extras
+- Save page as HTML (with resources) or MHTML; export full-page scrolling screenshots or visible area as PNG/JPEG
+- Export direct `<video>` links or record any page to MJPEG AVI
+- Drag local PDF / video / audio / image files into a tab to view them
+- DevTools (F12), printing, in-page find (`Ctrl+F` on page / `F3`), session restore, encrypted password vault (`safeStorage` + AES-256-GCM), tray mode & auto-start
+
+---
 
 ## Quick start
+
+Requires Windows and Node.js.
 
 ```bash
 npm install
 npm install --prefix tools/rcedit rcedit
-npm start              # dev mode
-npm run build          # dist/SimpleWeb/SimpleWeb.exe
-npm run shortcut       # optional desktop shortcut
+npm start              # run in development mode
+npm run build          # build dist/SimpleWeb/SimpleWeb.exe
+npm run shortcut       # optional: create a desktop shortcut
 ```
 
-## Privacy
+Built output: `dist/SimpleWeb/SimpleWeb.exe` — a portable folder, no installer required.
 
-Bookmarks, history, passwords, cookies, sessions and favicon cache live in `%APPDATA%\w-browser\wbrowser-data.json` — never in this repository. A whitelist-style `.gitignore` keeps personal data, local paths and build artifacts out.
+## Data & privacy
+
+Everything (bookmarks, history, passwords, cookies, sessions, scripts, favicons) is stored locally in `%APPDATA%\w-browser\wbrowser-data.json`, never in this repository. Export/import your whole profile as a single JSON file from Settings. A whitelist-style `.gitignore` keeps personal data and build artifacts out of git.
+
+## Credits
+
+Userscript templates adapted from **[TKScript](https://github.com/WindRunnerMax/TKScript)** by Czy (WindRunnerMax), under their respective MIT/GPL licenses.
 
 ## License
 
 **[CC BY-NC 4.0](LICENSE)** · <https://creativecommons.org/licenses/by-nc/4.0/>
-Non-commercial use only; attribution and license notice required. Commercial use needs written permission from the author. Not an OSI-approved open-source license — this is source-available, non-commercial software.
+
+Non-commercial use only; attribution and license notice required. Commercial use needs written permission from the author. This is source-available, non-commercial software (not an OSI-approved open-source license).
+
+- Author: **linhongxiang** ([@lhx24](https://github.com/lhx24))
+- Repository: <https://github.com/lhx24/SimpleBrowser>

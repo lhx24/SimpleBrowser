@@ -36,17 +36,20 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20h13V9.5M9.5 20v-6h5v6"/></svg>
       </button>
 
-      <div class="address-wrap">
+      <div class="address-wrap" id="address-wrap">
+        <div class="address-box">
         <input id="address" class="address" type="text" placeholder="搜索或输入网址" spellcheck="false" autocomplete="off">
-        <button id="btn-go" class="go-btn" title="前往" aria-label="前往">
+        <button id="btn-go" class="go-btn" title="前往 · Enter" aria-label="前往">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12h14m0 0-5.5-5.5M18.5 12 13 17.5"/></svg>
         </button>
+        </div>
         <button class="address-star" id="btn-star" title="收藏当前网页">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg>
         </button>
         <button class="address-star quick-search" id="btn-quick-search" title="快捷搜索 (Ctrl+F)" aria-label="快捷搜索">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
         </button>
+        <div class="address-suggest hidden" id="address-suggest"></div>
       </div>
 
       <div class="toolbar-spacer"></div>

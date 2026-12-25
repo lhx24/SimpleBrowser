@@ -11,10 +11,10 @@
   },
   "author": "linhongxiang",
   "license": "CC-BY-NC-4.0",
-  "homepage": "https://gitee.com/linhx24/simple-viewer",
+  "homepage": "https://github.com/lhx24/SimpleBrowser",
   "repository": {
     "type": "git",
-    "url": "https://gitee.com/linhx24/simple-viewer.git"
+    "url": "https://github.com/lhx24/SimpleBrowser.git"
   },
   "devDependencies": {
     "electron": "^33.2.0"

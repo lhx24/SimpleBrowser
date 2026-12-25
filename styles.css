@@ -338,6 +338,7 @@ button { cursor: pointer; }
 .address-star.on svg { fill: #e6a700; stroke: #e6a700; }
 
 .address-wrap {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -345,14 +346,64 @@ button { cursor: pointer; }
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface-2);
-  overflow: hidden;
   margin: 0 6px;
+  min-width: 0;
 }
 .address-wrap:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
   background: var(--surface);
 }
+/* 输入框 + Enter 快捷按钮：只包住这两项，收藏星标仍在右侧 */
+.address-box {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  border-radius: 18px 0 0 18px;
+  overflow: hidden;
+}
+/* 地址栏 Enter 建议 / 快捷操作面板 */
+.address-suggest {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .16);
+  padding: 6px;
+  max-height: 320px;
+  overflow: auto;
+}
+.address-suggest.hidden { display: none; }
+.address-suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--btn-text);
+}
+.address-suggest-row:hover,
+.address-suggest-row.on { background: var(--accent-soft); color: var(--accent); }
+.address-suggest-row .as-kind {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--surface-2);
+}
+.address-suggest-row.on .as-kind { color: var(--accent); border-color: var(--accent); }
+.address-suggest-row .as-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.address-suggest-row .as-sub { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
 .address {
   flex: 1;
   height: 100%;
@@ -1228,9 +1279,9 @@ webview.visible { display: inline-flex; }
 .about-logo {
   width: 46px; height: 46px; flex: none;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 12px; background: var(--accent); color: #fff;
-  font-size: 22px; font-weight: 700;
+  border-radius: 12px; background: transparent; overflow: hidden;
 }
+.about-logo img { width: 46px; height: 46px; display: block; object-fit: contain; }
 .about-name { font-size: 17px; font-weight: 700; color: var(--title-text); }
 .about-name span { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 .about-grid {

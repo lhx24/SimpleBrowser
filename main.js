@@ -284,6 +284,11 @@ function loadState() {
 }
 let state = loadState();
 
+// 主进程原生 UI（托盘 / 右键菜单 / 系统对话框 / 通知）的界面语言切换
+function t(zh, en) {
+  return state && state.settings && state.settings.language === 'en' ? en : zh;
+}
+
 let lastBackupAt = 0;
 function saveState() {
   try {
@@ -1294,13 +1299,13 @@ function registerIpc() {
   });
   ipcMain.handle('export-page-image', async function (evt, full) {
     const c = activeGuestContents();
-    if (!c) { notifyStatus('请先打开一个网页标签'); return false; }
+    if (!c) { notifyStatus(t('请先打开一个网页标签', 'Open a web page tab first')); return false; }
     await savePageAsImage(c, !!full);
     return true;
   });
   ipcMain.handle('export-page-video', async function () {
     const c = activeGuestContents();
-    if (!c) { notifyStatus('请先打开一个网页标签'); return false; }
+    if (!c) { notifyStatus(t('请先打开一个网页标签', 'Open a web page tab first')); return false; }
     await savePageVideo(c);
     return true;
   });
@@ -1309,7 +1314,7 @@ function registerIpc() {
     if (!c) return { ok: false, error: '请先打开一个网页标签' };
     try {
       c.print({ printBackground: true }, function (ok, reason) {
-        if (!ok) notifyStatus('打印未完成：' + String(reason || '已取消'));
+        if (!ok) notifyStatus(t('打印未完成：', 'Printing did not complete: ') + String(reason || t('已取消', 'cancelled')));
       });
       return { ok: true };
     } catch (err) {
@@ -1319,8 +1324,8 @@ function registerIpc() {
   ipcMain.handle('record-page-video', async function () {
     if (recording) { await stopPageRecording(); return true; }
     const c = activeGuestContents();
-    if (!c) { notifyStatus('请先打开一个网页标签'); return false; }
-    try { await startPageRecording(c, 15); } catch (err) { notifyStatus('录制启动失败：' + (err && err.message ? err.message : err)); }
+    if (!c) { notifyStatus(t('请先打开一个网页标签', 'Open a web page tab first')); return false; }
+    try { await startPageRecording(c, 15); } catch (err) { notifyStatus(t('录制启动失败：', 'Failed to start recording: ') + (err && err.message ? err.message : err)); }
     return true;
   });
 
@@ -1413,7 +1418,7 @@ function registerIpc() {
   ipcMain.handle('list-extensions', function () { return extensionList(); });
   ipcMain.handle('add-extension', async function () {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '选择扩展文件夹（含 manifest.json）',
+      title: t('选择扩展文件夹（含 manifest.json）', 'Choose extension folder (with manifest.json)'),
       properties: ['openDirectory']
     });
     if (res.canceled || !res.filePaths || !res.filePaths[0]) {
@@ -1480,11 +1485,11 @@ function registerIpc() {
   });
   ipcMain.handle('install-userscript-file', async function () {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '选择用户脚本（.user.js）',
+      title: t('选择用户脚本（.user.js）', 'Choose userscript (.user.js)'),
       properties: ['openFile'],
       filters: [
-        { name: '用户脚本', extensions: ['user.js', 'js'] },
-        { name: '所有文件', extensions: ['*'] }
+        { name: t('用户脚本', 'Userscripts'), extensions: ['user.js', 'js'] },
+        { name: t('所有文件', 'All files'), extensions: ['*'] }
       ]
     });
     if (res.canceled || !res.filePaths || !res.filePaths[0]) {
@@ -1646,16 +1651,16 @@ function registerIpc() {
   ipcMain.handle('export-data', async function () {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: '窗口不可用' };
     const res = await dialog.showSaveDialog(mainWindow, {
-      title: '导出简网数据',
-      defaultPath: path.join(getDownloadsDir(), '简网数据-' + new Date().toISOString().slice(0, 10) + '.json'),
-      filters: [{ name: 'JSON 数据文件', extensions: ['json'] }]
+      title: t('导出简网数据', 'Export SimpleWeb data'),
+      defaultPath: path.join(getDownloadsDir(), t('简网数据-', 'SimpleWeb-data-') + new Date().toISOString().slice(0, 10) + '.json'),
+      filters: [{ name: t('JSON 数据文件', 'JSON data file'), extensions: ['json'] }]
     });
     if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
     try {
       const payload = { app: 'SimpleWeb', version: 1, exportedAt: Date.now(), data: state };
       fs.mkdirSync(path.dirname(res.filePath), { recursive: true });
       fs.writeFileSync(res.filePath, JSON.stringify(payload, null, 2), 'utf8');
-      notifySaved('数据已导出', res.filePath, '（含收藏、历史、脚本、图标与加密后的密码）');
+      notifySaved(t('数据已导出', 'Data exported'), res.filePath, t('（含收藏、历史、脚本、图标与加密后的密码）', '(includes bookmarks, history, scripts, favicons and encrypted passwords)'));
       return { ok: true, filePath: res.filePath };
     } catch (err) { return { ok: false, error: err.message }; }
   });
@@ -1663,8 +1668,8 @@ function registerIpc() {
   ipcMain.handle('import-data', async function () {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: '窗口不可用' };
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '导入简网数据', properties: ['openFile'],
-      filters: [{ name: 'JSON 数据文件', extensions: ['json'] }]
+      title: t('导入简网数据', 'Import SimpleWeb data'), properties: ['openFile'],
+      filters: [{ name: t('JSON 数据文件', 'JSON data file'), extensions: ['json'] }]
     });
     if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, cancelled: true };
     try {
@@ -1709,7 +1714,7 @@ function registerIpc() {
 
   ipcMain.handle('choose-download-dir', async function () {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '选择下载目录',
+      title: t('选择下载目录', 'Choose download folder'),
       defaultPath: getDownloadsDir(),
       properties: ['openDirectory', 'createDirectory']
     });
@@ -1748,11 +1753,11 @@ function registerIpc() {
   // 选择本地程序文件（用于「程序收藏」）
   ipcMain.handle('choose-app-file', async function () {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '选择本地程序',
+      title: t('选择本地程序', 'Choose local app'),
       properties: ['openFile'],
       filters: [
-        { name: '程序 / 快捷方式', extensions: ['exe', 'bat', 'cmd', 'com', 'lnk'] },
-        { name: '所有文件', extensions: ['*'] }
+        { name: t('程序 / 快捷方式', 'Programs / shortcuts'), extensions: ['exe', 'bat', 'cmd', 'com', 'lnk'] },
+        { name: t('所有文件', 'All files'), extensions: ['*'] }
       ]
     });
     if (res.canceled || !res.filePaths || !res.filePaths[0]) return null;
@@ -1797,7 +1802,8 @@ function registerIpc() {
   /* ---------------- 常用程序 / 场景工作台 / 容器标签 ---------------- */
 
   ipcMain.handle('list-common-apps', function () {
-    const sys = COMMON_APPS.map(function (a) { return { id: a.id, name: a.name, cmd: a.cmd }; });
+    const APP_EN = { 'sys-notepad': 'Notepad', 'sys-calc': 'Calculator', 'sys-explorer': 'File Explorer', 'sys-cmd': 'Command Prompt', 'sys-powershell': 'PowerShell', 'sys-taskmgr': 'Task Manager', 'sys-mspaint': 'Paint', 'sys-regedit': 'Registry Editor' };
+    const sys = COMMON_APPS.map(function (a) { return { id: a.id, name: t(a.name, APP_EN[a.id] || a.name), cmd: a.cmd }; });
     const custom = sanitizeCustomApps(state.settings.customApps).map(function (a) {
       return { id: 'custom:' + a.id, name: a.name, cmd: a.path, custom: true };
     });
@@ -2233,10 +2239,10 @@ function notifySaved(title, filePath, extra) {
 }
 
 function notifySaveFailed(title, error) {
-  const text = title + '失败：' + (error && error.message ? error.message : String(error || '未知错误'));
+  const text = title + t('失败：', ' failed: ') + (error && error.message ? error.message : String(error || t('未知错误', 'Unknown error')));
   notifyStatus(text);
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('save-notify', { ok: false, title: title + '失败', filePath: '', extra: text });
+    mainWindow.webContents.send('save-notify', { ok: false, title: title + t('失败', ' failed'), filePath: '', extra: text });
   }
 }
 
@@ -2255,11 +2261,11 @@ async function savePageAsHtml(contents) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   ensureDir(getDownloadsDir());
   const res = await dialog.showSaveDialog(mainWindow, {
-    title: '保存网页',
+    title: t('保存网页', 'Save page'),
     defaultPath: path.join(getDownloadsDir(), defaultPageBaseName(contents) + '.html'),
     filters: [
-      { name: '完整网页（HTML + 资源文件夹）', extensions: ['html', 'htm'] },
-      { name: '单文件网页（MHTML）', extensions: ['mhtml'] }
+      { name: t('完整网页（HTML + 资源文件夹）', 'Complete web page (HTML + resources folder)'), extensions: ['html', 'htm'] },
+      { name: t('单文件网页（MHTML）', 'Single-file web page (MHTML)'), extensions: ['mhtml'] }
     ]
   });
   if (res.canceled || !res.filePath) return;
@@ -2278,11 +2284,11 @@ async function savePageAsHtml(contents) {
       } catch (err) { /* 尚未生成 */ }
       if (!written) await new Promise(function (r) { setTimeout(r, 250); });
     }
-    if (written) notifySaved('网页已保存', res.filePath, saveType === 'MHTML' ? '（单文件 MHTML）' : '（HTML + 资源文件夹）');
-    else notifySaveFailed('网页保存', '浏览器未写入文件');
+    if (written) notifySaved(t('网页已保存', 'Web page saved'), res.filePath, t(saveType === 'MHTML' ? '（单文件 MHTML）' : '（HTML + 资源文件夹）', saveType === 'MHTML' ? '(single-file MHTML)' : '(HTML + resources folder)'));
+    else notifySaveFailed(t('网页保存', 'Save page'), t('浏览器未写入文件', 'Browser did not write the file'));
   } catch (err) {
     console.error('保存网页失败：', err);
-    notifySaveFailed('网页保存', err);
+    notifySaveFailed(t('网页保存', 'Save page'), err);
   }
 }
 
@@ -2418,11 +2424,11 @@ async function savePageAsImage(contents, full) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   ensureDir(getDownloadsDir());
   const res = await dialog.showSaveDialog(mainWindow, {
-    title: full ? '网页保存为图片（滚动长图）' : '网页保存为图片（可见区域）',
-    defaultPath: path.join(getDownloadsDir(), defaultPageBaseName(contents) + (full ? '-滚动长图' : '-截图') + '.png'),
+    title: t(full ? '网页保存为图片（滚动长图）' : '网页保存为图片（可见区域）', full ? 'Save page as image (full page)' : 'Save page as image (visible area)'),
+    defaultPath: path.join(getDownloadsDir(), defaultPageBaseName(contents) + t(full ? '-滚动长图' : '-截图', full ? '-fullpage' : '-screenshot') + '.png'),
     filters: [
-      { name: 'PNG 图片（无损）', extensions: ['png'] },
-      { name: 'JPEG 图片（体积更小）', extensions: ['jpg', 'jpeg'] }
+      { name: t('PNG 图片（无损）', 'PNG image (lossless)'), extensions: ['png'] },
+      { name: t('JPEG 图片（体积更小）', 'JPEG image (smaller file)'), extensions: ['jpg', 'jpeg'] }
     ]
   });
   if (res.canceled || !res.filePath) return;
@@ -2434,49 +2440,49 @@ async function savePageAsImage(contents, full) {
       try {
         // 优先：逐屏滚动拼接，固定元素不会重复
         const cap = await captureStitchedFullPage(contents, function (cur, total) {
-          notifyStatus('正在截取滚动长图 ' + cur + ' / ' + total + ' 屏…');
+          notifyStatus(t('正在截取滚动长图 ', 'Capturing full page ') + cur + ' / ' + total + t(' 屏…', ' screens…'));
         });
         png = cap.png;
         extra = cap.truncated
-          ? '（页面过长，已截取前 ' + cap.height + ' 像素）'
-          : '（滚动长图 ' + cap.width + '×' + cap.height + '）';
+          ? t('（页面过长，已截取前 ', '(page too long, captured first ') + cap.height + t(' 像素）', ' pixels)')
+          : t('（滚动长图 ', '(full page ') + cap.width + '×' + cap.height + '）';
       } catch (err) {
         console.error('滚动长图失败，尝试 CDP 整页截图：', err && err.message);
         try {
           const cap = await captureFullPagePng(contents);
           png = cap.png;
-          extra = cap.truncated ? '（页面过长，已截取前 ' + cap.height + ' 像素）' : '（完整网页 ' + cap.width + '×' + cap.height + '）';
+          extra = cap.truncated ? t('（页面过长，已截取前 ', '(page too long, captured first ') + cap.height + t(' 像素）', ' pixels)') : t('（完整网页 ', '(full page ') + cap.width + '×' + cap.height + '）';
         } catch (err2) {
           // 调试端口被占用等情况下退化为可见区域截图，不让功能完全失效
           console.error('CDP 整页截图失败，回退可见区域：', err2 && err2.message);
           const image = await contents.capturePage();
           if (!image || image.isEmpty()) throw new Error('页面内容为空');
           png = image.toPNG();
-          extra = '（完整长图不可用，已改为可见区域）';
+          extra = t('（完整长图不可用，已改为可见区域）', '(full-page capture unavailable, saved visible area)');
         }
       }
     } else {
       const image = await contents.capturePage();
       if (!image || image.isEmpty()) throw new Error('页面内容为空');
       png = image.toPNG();
-      extra = '（可见区域）';
+      extra = t('（可见区域）', '(visible area)');
     }
     let out = png;
     if (/\.jpe?g$/i.test(targetPath)) {
       try {
         out = nativeImage.createFromBuffer(png).toJPEG(85);
-        extra += '（JPEG 质量 85）';
+        extra += t('（JPEG 质量 85）', '(JPEG quality 85)');
       } catch (err) {
         targetPath = targetPath.replace(/\.jpe?g$/i, '.png');
-        extra += '（JPEG 转换失败，已存为 PNG）';
+        extra += t('（JPEG 转换失败，已存为 PNG）', '(JPEG conversion failed, saved as PNG)');
       }
     }
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     fs.writeFileSync(targetPath, out);
-    notifySaved('截图已保存', targetPath, extra);
+    notifySaved(t('截图已保存', 'Screenshot saved'), targetPath, extra);
   } catch (err) {
     console.error('截图保存失败：', err);
-    notifySaveFailed('截图保存', err);
+    notifySaveFailed(t('截图保存', 'Save screenshot'), err);
   }
 }
 
@@ -2509,8 +2515,8 @@ async function savePageVideo(contents) {
   }
   const src = String(info.src);
   if (/^https?:\/\//i.test(src)) {
-    try { contents.downloadURL(src); notifyStatus('已开始下载视频：' + src); }
-    catch (err) { notifyStatus('视频下载失败：' + (err && err.message ? err.message : err)); }
+    try { contents.downloadURL(src); notifyStatus(t('已开始下载视频：', 'Started downloading video: ') + src); }
+    catch (err) { notifyStatus(t('视频下载失败：', 'Video download failed: ') + (err && err.message ? err.message : err)); }
     return;
   }
   if (/^file:\/\//i.test(src)) {
@@ -2520,8 +2526,8 @@ async function savePageVideo(contents) {
       ensureDir(getDownloadsDir());
       const out = path.join(getDownloadsDir(), path.basename(p));
       fs.copyFileSync(p, out);
-      notifySaved('视频已导出', out, '（本地视频文件）');
-    } catch (err) { notifySaveFailed('视频导出', err); }
+      notifySaved(t('视频已导出', 'Video exported'), out, t('（本地视频文件）', '(local video file)'));
+    } catch (err) { notifySaveFailed(t('视频导出', 'Export video'), err); }
     return;
   }
   notifyStatus('该视频使用 blob:/MSE 流或加密播放，无法直接导出文件；请用「录制当前网页视频」录屏');
@@ -2552,11 +2558,11 @@ async function startPageRecording(contents, seconds) {
   const startedAt = Date.now();
   const tick = setInterval(function () {
     const s = Math.floor((Date.now() - startedAt) / 1000);
-    notifyStatus('正在录制当前网页… ' + s + '/' + total + ' 秒（再次点击可提前停止，已捕获 ' + frames.length + ' 帧）');
+    notifyStatus(t('正在录制当前网页… ', 'Recording page… ') + s + '/' + total + t(' 秒（再次点击可提前停止，已捕获 ', 's (click again to stop early, ') + frames.length + t(' 帧）', ' frames captured)'));
   }, 1000);
   recording = { contents: contents, dbg: dbg, onMessage: onMessage, frames: frames, tick: tick, startedAt: startedAt };
   setTimeout(function () { if (recording && recording.startedAt === startedAt) stopPageRecording(); }, total * 1000);
-  notifyStatus('开始录制当前网页，最多 ' + total + ' 秒');
+  notifyStatus(t('开始录制当前网页，最多 ', 'Started recording page, up to ') + total + t(' 秒', ' seconds'));
 }
 
 async function stopPageRecording() {
@@ -2572,14 +2578,14 @@ async function stopPageRecording() {
     ensureDir(getDownloadsDir());
     const base = defaultPageBaseName(r.contents).replace(/[\\/:*?"<>|]/g, '_')
       .replace(/\s*·\s*简网\s*$/, '').slice(0, 80);
-    const file = path.join(getDownloadsDir(), base + '-录制-' +
+    const file = path.join(getDownloadsDir(), base + t('-录制-', '-recording-') +
       new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.avi');
     fs.writeFileSync(file, out.buffer);
-    notifySaved('网页录制已保存', file,
-      '（MJPEG AVI · ' + out.frames + ' 帧 · ' + out.width + '×' + out.height + ' · ' + out.fps + ' fps）');
+    notifySaved(t('网页录制已保存', 'Page recording saved'), file,
+      t('（MJPEG AVI · ', '(MJPEG AVI · ') + out.frames + t(' 帧 · ', ' frames · ') + out.width + '×' + out.height + ' · ' + out.fps + ' fps）');
   } catch (err) {
     console.error('录制保存失败：', err);
-    notifySaveFailed('网页录制', err);
+    notifySaveFailed(t('网页录制', 'Page recording'), err);
   }
 }
 
@@ -2589,19 +2595,19 @@ function attachContextMenu(contents) {
     const template = [];
 
     if (params.isEditable) {
-      template.push({ label: '剪切', role: 'cut', enabled: params.editFlags.canCut });
-      template.push({ label: '复制', role: 'copy', enabled: params.editFlags.canCopy });
-      template.push({ label: '粘贴', role: 'paste', enabled: params.editFlags.canPaste });
-      template.push({ label: '全选', role: 'selectAll' });
+      template.push({ label: t('剪切', 'Cut'), role: 'cut', enabled: params.editFlags.canCut });
+      template.push({ label: t('复制', 'Copy'), role: 'copy', enabled: params.editFlags.canCopy });
+      template.push({ label: t('粘贴', 'Paste'), role: 'paste', enabled: params.editFlags.canPaste });
+      template.push({ label: t('全选', 'Select all'), role: 'selectAll' });
       template.push({ type: 'separator' });
     } else if (params.selectionText && params.selectionText.trim()) {
-      template.push({ label: '复制', role: 'copy' });
+      template.push({ label: t('复制', 'Copy'), role: 'copy' });
       template.push({ type: 'separator' });
     }
 
     if (params.linkURL && /^https?:\/\//i.test(params.linkURL)) {
       template.push({
-        label: '在新标签页中打开链接',
+        label: t('在新标签页中打开链接', 'Open link in new tab'),
         click: function () {
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('open-url-in-new-tab', params.linkURL);
@@ -2609,43 +2615,43 @@ function attachContextMenu(contents) {
         }
       });
       template.push({
-        label: '复制链接地址',
-        click: function () { clipboard.writeText(params.linkURL); notifyStatus('链接地址已复制'); }
+        label: t('复制链接地址', 'Copy link address'),
+        click: function () { clipboard.writeText(params.linkURL); notifyStatus(t('链接地址已复制', 'Link address copied')); }
       });
       template.push({ type: 'separator' });
     }
 
     template.push({ type: 'separator' });
     template.push({
-      label: '🔍 统一搜索（Ctrl+F）',
+      label: t('🔍 统一搜索（Ctrl+F）', '🔍 Quick search (Ctrl+F)'),
       click: function () { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shortcut', 'command-palette'); }
     });
     template.push({
-      label: '🕶 新建无痕标签',
+      label: t('🕶 新建无痕标签', '🕶 New incognito tab'),
       click: function () { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shortcut', 'incognito-tab'); }
     });
     template.push({ type: 'separator' });
     template.push({
-      label: '保存网页…',
+      label: t('保存网页…', 'Save page…'),
       click: function () { savePageAsHtml(contents); }
     });
     template.push({
-      label: '导出当前网页图片（滚动长图）…',
+      label: t('导出当前网页图片（滚动长图）…', 'Export page image (full page)…'),
       click: function () { savePageAsImage(contents, true); }
     });
     template.push({
-      label: '导出当前网页图片（仅可见区域）…',
+      label: t('导出当前网页图片（仅可见区域）…', 'Export page image (visible area)…'),
       click: function () { savePageAsImage(contents, false); }
     });
     template.push({
-      label: '导出当前网页视频…',
+      label: t('导出当前网页视频…', 'Export page video…'),
       click: function () { savePageVideo(contents); }
     });
     template.push({
-      label: recording ? '⏹ 停止录制并保存' : '⏺ 录制当前网页视频（15 秒）',
+      label: recording ? t('⏹ 停止录制并保存', '⏹ Stop recording and save') : t('⏺ 录制当前网页视频（15 秒）', '⏺ Record page video (15s)'),
       click: function () {
         if (recording) stopPageRecording();
-        else startPageRecording(contents, 15).catch(function (err) { notifyStatus('录制启动失败：' + (err && err.message ? err.message : err)); });
+        else startPageRecording(contents, 15).catch(function (err) { notifyStatus(t('录制启动失败：', 'Failed to start recording: ') + (err && err.message ? err.message : err)); });
       }
     });
 
@@ -2756,20 +2762,20 @@ function quitApp() {
 
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
-    { label: '显示简网', click: showMainWindow },
+    { label: t('显示简网', 'Show SimpleWeb'), click: showMainWindow },
     { type: 'separator' },
     {
-      label: '关闭时最小化到托盘（常驻后台）', type: 'checkbox',
+      label: t('关闭时最小化到托盘（常驻后台）', 'Minimize to tray on close (stay in background)'), type: 'checkbox',
       checked: shouldCloseToTray(),
       click: function (item) { setTraySetting('closeToTray', item.checked); }
     },
     {
-      label: '开机自动启动', type: 'checkbox',
+      label: t('开机自动启动', 'Start at login'), type: 'checkbox',
       checked: shouldAutoLaunch(),
       click: function (item) { setTraySetting('autoLaunch', item.checked); }
     },
     { type: 'separator' },
-    { label: '退出简网', click: quitApp }
+    { label: t('退出简网', 'Quit SimpleWeb'), click: quitApp }
   ]);
 }
 
@@ -2794,7 +2800,7 @@ function createTray() {
   try {
     tray = new Tray(image);
   } catch (err) { console.error('[tray] 创建托盘图标失败：' + err.message); return; }
-  tray.setToolTip('简网 · 浏览器');
+  tray.setToolTip(t('简网 · 浏览器', 'SimpleWeb · Browser'));
   tray.setContextMenu(buildTrayMenu());
   tray.on('click', showMainWindow);
   tray.on('double-click', showMainWindow);
@@ -2807,8 +2813,8 @@ function hintTrayOnce() {
   trayHintShown = true;
   try {
     tray.displayBalloon({
-      title: '简网仍在后台运行',
-      content: '点托盘图标可恢复窗口；想彻底退出请右键图标选择「退出简网」。',
+      title: t('简网仍在后台运行', 'SimpleWeb is still running in the background'),
+      content: t('点托盘图标可恢复窗口；想彻底退出请右键图标选择「退出简网」。', 'Click the tray icon to restore the window; to quit completely, right-click the icon and choose "Quit SimpleWeb".'),
       icon: nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'))
     });
   } catch (err) { /* 部分系统不支持气泡提示 */ }
@@ -2822,7 +2828,7 @@ function createWindow() {
     height: 860,
     minWidth: 940,
     minHeight: 620,
-    title: '简网',
+    title: t('简网', 'SimpleWeb'),
     icon: appIconPath(),
     backgroundColor: '#f5f6f8',
     // 无系统标题栏：标签栏置顶，节省一条标题栏的高度

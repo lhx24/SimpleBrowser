@@ -10,8 +10,8 @@ const SEARCH_ENGINES = {
 };
 
 // 项目 Git 地址（设置 → 关于、三点菜单「关于简网」共用）
-const PROJECT_GIT_URL = 'https://gitee.com/linhx24/simple-viewer.git';
-const PROJECT_GIT_PAGE = 'https://gitee.com/linhx24/simple-viewer';
+const PROJECT_GIT_URL = 'https://github.com/lhx24/SimpleBrowser.git';
+const PROJECT_GIT_PAGE = 'https://github.com/lhx24/SimpleBrowser';
 
 let data = {
   settings: {},
@@ -298,6 +298,150 @@ function bindOpenOrLocate(element, getUrl) {
     const url = getUrl();
     if (url) locateAddress(url);
   });
+}
+
+/* ---------------- 地址栏 Enter 快捷操作 / 建议面板 ---------------- */
+
+let addrSuggestItems = [];
+let addrSuggestIndex = -1;
+
+function addrSuggestOpen() {
+  const box = $('address-suggest');
+  return !!(box && !box.classList.contains('hidden') && addrSuggestItems.length);
+}
+
+function hideAddrSuggest() {
+  const box = $('address-suggest');
+  if (box) box.classList.add('hidden');
+  addrSuggestItems = [];
+  addrSuggestIndex = -1;
+}
+
+function addrSuggestKindLabel(kind) {
+  if (kind === 'url') return tr('网址');
+  if (kind === 'search') return tr('搜索');
+  if (kind === 'history') return tr('历史');
+  if (kind === 'bookmark') return tr('收藏');
+  if (kind === 'tab') return tr('标签页');
+  return '';
+}
+
+// 按输入内容生成地址栏建议：默认动作（打开/搜索）+ 历史 + 收藏 + 已打开标签
+function buildAddrSuggest(raw) {
+  const q = String(raw || '').trim();
+  const low = q.toLowerCase();
+  const items = [];
+  if (!q) {
+    // 空输入聚焦时给最近访问的历史，回车前也能直接选
+    (data.history || []).slice(0, 6).forEach(function (h) {
+      if (h && h.url) items.push({ kind: 'history', title: h.title || h.url, sub: h.url, url: h.url });
+    });
+    return items;
+  }
+  const isUrlLike = /^(https?:\/\/|file:\/\/|[a-z]:[\\/]|localhost(:\d+)?([\/]|$)|[\w-]+(\.[\w-]+)+(\/.*)?$)/i.test(q) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(q);
+  items.push({
+    kind: isUrlLike ? 'url' : 'search',
+    title: q,
+    sub: '',
+    action: { type: 'navigate', value: q }
+  });
+  // 历史 / 收藏 / 标签页：标题或地址包含关键词即命中
+  const seen = {};
+  function pushHits(source, kind, list) {
+    (list || []).forEach(function (it) {
+      if (!it || !it.url || seen[it.url]) return;
+      const title = String(it.title || '');
+      if (title.toLowerCase().indexOf(low) === -1 && it.url.toLowerCase().indexOf(low) === -1) return;
+      seen[it.url] = true;
+      items.push({ kind: kind, title: title || it.url, sub: it.url, action: { type: 'navigate', value: it.url } });
+    });
+  }
+  pushHits('tab', 'tab', tabs.map(function (t) { return { title: t.title, url: t.url }; }));
+  pushHits('bookmark', 'bookmark', flattenBookmarksForSuggest(data.bookmarks));
+  pushHits('history', 'history', data.history || []);
+  return items.slice(0, 10);
+}
+
+// 收藏树（含文件夹）拍平成 {title,url} 列表
+function flattenBookmarksForSuggest(nodes) {
+  const out = [];
+  (function walk(list) {
+    (list || []).forEach(function (n) {
+      if (!n) return;
+      if (n.type === 'folder') walk(n.children);
+      else if (n.url) out.push({ title: n.name, url: n.url });
+    });
+  })(nodes);
+  return out;
+}
+
+function updateAddrSuggest() {
+  const input = $('address');
+  const box = $('address-suggest');
+  if (!input || !box) return;
+  addrSuggestItems = buildAddrSuggest(input.value);
+  addrSuggestIndex = addrSuggestItems.length > 1 ? 1 : (addrSuggestItems.length ? 0 : -1);
+  renderAddrSuggest();
+}
+
+function renderAddrSuggest() {
+  const box = $('address-suggest');
+  if (!box) return;
+  if (!addrSuggestItems.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = addrSuggestItems.map(function (it, i) {
+    const isDefault = i === 0;
+    const label = isDefault
+      ? (it.kind === 'url' ? tr('打开网址') : tr('搜索「') + it.title + tr('」'))
+      : it.title;
+    const sub = isDefault
+      ? (it.kind === 'search' ? tr('默认搜索引擎') : (it.sub || ''))
+      : (it.sub || '');
+    return '<div class="address-suggest-row' + (i === addrSuggestIndex ? ' on' : '') + '" data-as-idx="' + i + '">' +
+      '<span class="as-kind">' + escapeHtml(addrSuggestKindLabel(it.kind)) + '</span>' +
+      '<span class="as-main">' + escapeHtml(label) + '</span>' +
+      (sub ? '<span class="as-sub">' + escapeHtml(sub) + '</span>' : '') +
+      '</div>';
+  }).join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('[data-as-idx]').forEach(function (row) {
+    row.addEventListener('mousedown', function (evt) {
+      evt.preventDefault();
+      const idx = Number(row.getAttribute('data-as-idx'));
+      runAddrSuggest(idx);
+    });
+  });
+}
+
+function moveAddrSuggest(delta) {
+  if (!addrSuggestItems.length) return;
+  addrSuggestIndex = (addrSuggestIndex + delta + addrSuggestItems.length) % addrSuggestItems.length;
+  renderAddrSuggest();
+  const box = $('address-suggest');
+  const on = box && box.querySelector('.address-suggest-row.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+}
+
+function runAddrSuggest(idx) {
+  const it = addrSuggestItems[idx];
+  if (!it) { submitAddress(true); return; }
+  const val = it.action && it.action.type === 'navigate' ? it.action.value : it.url;
+  hideAddrSuggest();
+  navigateTab(activeTabId, val);
+  $('address').blur();
+}
+
+// 地址栏提交：空值回到首页；有内容时已由 navigateTab 统一处理「网址直达 / 搜索」
+function submitAddress(blur) {
+  const input = $('address');
+  if (!input) return;
+  const raw = input.value.trim();
+  hideAddrSuggest();
+  if (!raw) {
+    if (blur) input.blur();
+    return;
+  }
+  navigateTab(activeTabId, raw);
+  if (blur) input.blur();
 }
 
 function normalizeUrl(input) {
@@ -1009,7 +1153,7 @@ function applyHomeEngineLabel() {
     if (mg) mg.addEventListener('click', function () { openPanel('settings'); renderSettingsCat('engines'); });
   }
   const input = $('home-search-input');
-  if (input) input.placeholder = '搜索' + e.short + '，或输入网址';
+  if (input) input.placeholder = I18N.getLang() === 'en' ? ('Search ' + e.short + ', or enter a URL') : ('搜索' + e.short + '，或输入网址');
 }
 
 function hideHomeEngineMenu() {
@@ -3416,13 +3560,13 @@ function containersPaneHtml() {
 
 function aboutPaneHtml() {
   return '<div class="panel-section"><h3>产品信息</h3>' +
-    '<div class="about-card"><div class="about-logo">简</div>' +
+    '<div class="about-card"><div class="about-logo"><img src="assets/icon.svg" alt=""></div>' +
     '<div><div class="about-name" data-no-i18n>简网 <span>SimpleWeb</span></div></div></div>' +
     '<div class="about-grid">' +
     '<div>版本</div><div id="about-ver">读取中…</div>' +
     '<div>内核</div><div id="about-core">读取中…</div>' +
     '<div>运行平台</div><div id="about-platform">Windows</div>' +
-    '<div>作者</div><div>linhongxiang（Gitee: linhx24）</div>' +
+    '<div>作者</div><div>linhongxiang（GitHub: lhx24）</div>' +
     '</div></div>' +
     '<div class="panel-section"><h3>Git 地址</h3>' +
     '<div class="about-git">' + escapeHtml(PROJECT_GIT_URL) + '</div>' +
@@ -3646,7 +3790,7 @@ function settingsPaneHtml(cat) {
       '<div class="row-meta" style="margin-bottom:10px">从本地文件夹安装 Chrome 扩展，安装后可像普通浏览器插件一样使用</div>' +
       '<button class="btn" id="open-extensions-panel">打开扩展管理</button></div>';
   }
-  return '<div class="panel-section"><h3>界面语言</h3>' +
+  return '<div class="panel-section"><h3>界面语言 Interface language</h3>' +
     '<div class="form-row"><select id="set-language">' +
     '<option value="zh"' + ((draft.language || 'zh') === 'zh' ? ' selected' : '') + '>中文（简体）</option>' +
     '<option value="en"' + (draft.language === 'en' ? ' selected' : '') + '>English</option>' +
@@ -3808,7 +3952,10 @@ async function setLanguage(lang) {
   renderTabs();
   renderBookmarkBar();
   updateToolbar();
-  if (currentPanel) renderSettingsPane();
+  if (currentPanel === 'settings' && draft) renderSettingsPane();
+  if (currentPanel === 'userscripts' && typeof repaintUserscripts === 'function') {
+    try { repaintUserscripts(await browserAPI.listUserscripts() || []); } catch (err) { /* 忽略 */ }
+  }
   setStatus(next === 'en' ? 'Interface language: English' : '界面语言：中文');
   showToast('Language', next === 'en' ? 'Switched to English' : '已切换为中文', 'done');
 }
@@ -4074,6 +4221,7 @@ function usFormHtml() {
     '</div></div>';
 }
 
+let repaintUserscripts = null;
 function renderUserscriptsPanel() {
   $('panel-body').innerHTML =
     '<div class="form-row" style="margin-bottom:12px">' +
@@ -4153,12 +4301,13 @@ function renderUserscriptsPanel() {
   bindForm();
 
   function paintUsList(items) {
+    repaintUserscripts = paintUsList;
     renderUsBar();
+    renderScriptTemplates(items);
     const box = $('us-list');
     if (!box) return;
     if (!items.length) {
       box.innerHTML = '<div class="empty">还没有用户脚本，点「＋ 安装本地脚本」选择 .user.js 文件，或直接把文件拖进窗口</div>';
-      renderScriptTemplates(items);
       return;
     }
     box.innerHTML = items.map(function (e) {
@@ -4224,11 +4373,16 @@ function renderUserscriptsPanel() {
     if (!host) return;
     const templates = (typeof SCRIPT_TEMPLATES !== 'undefined' && Array.isArray(SCRIPT_TEMPLATES)) ? SCRIPT_TEMPLATES : [];
     if (!templates.length) { host.innerHTML = '<div class="empty">模板配置为空</div>'; return; }
+    const en = I18N.getLang() === 'en';
     host.innerHTML = templates.map(function (t) {
-      const installed = (items || []).some(function (e) { return e.name === t.name; });
+      const installed = (items || []).some(function (e) {
+        return e.name === t.name || (t.nameEn && e.name === t.nameEn);
+      });
+      const displayName = en && t.nameEn ? t.nameEn : t.name;
+      const displayDesc = en && t.descriptionEn ? t.descriptionEn : (t.description || '');
       return '<div class="list-row">' +
-        '<div class="row-title us-tpl-name">' + escapeHtml(t.name) + '</div>' +
-        '<div class="row-meta">' + escapeHtml(t.description || '') + '</div>' +
+        '<div class="row-title us-tpl-name" data-no-i18n>' + escapeHtml(displayName) + '</div>' +
+        '<div class="row-meta" data-no-i18n>' + escapeHtml(displayDesc) + '</div>' +
         '<div class="row-actions">' +
         (installed
           ? '<button class="btn btn-small" disabled>已安装</button>'
@@ -4492,6 +4646,9 @@ function bindEvents() {
 
   // 点击空白处关闭各类浮层
   document.addEventListener('click', function (evt) {
+    const asBox = $('address-suggest');
+    if (asBox && !asBox.classList.contains('hidden') &&
+        !asBox.contains(evt.target) && !evt.target.closest('#address-wrap')) hideAddrSuggest();
     const tabMenu = $('tab-menu');
     if (tabMenu && !tabMenu.classList.contains('hidden') && !tabMenu.contains(evt.target)) hideTabMenu();
     const bmMenu = $('bm-menu');
@@ -4631,16 +4788,46 @@ function bindEvents() {
   $('btn-home').addEventListener('click', goHome);
 
   $('btn-go').addEventListener('click', function () {
-    navigateTab(activeTabId, $('address').value);
-    $('address').blur();
+    submitAddress(true);
   });
   $('address').addEventListener('keydown', function (evt) {
+    // 中文输入法组合期间的 Enter 是「上屏」，不能拿来导航
+    if (evt.isComposing || evt.keyCode === 229) return;
+    if (evt.key === 'ArrowDown') {
+      if (!addrSuggestOpen()) return;
+      evt.preventDefault();
+      moveAddrSuggest(1);
+      return;
+    }
+    if (evt.key === 'ArrowUp') {
+      if (!addrSuggestOpen()) return;
+      evt.preventDefault();
+      moveAddrSuggest(-1);
+      return;
+    }
+    if (evt.key === 'Escape') {
+      if (addrSuggestOpen()) { evt.preventDefault(); hideAddrSuggest(); }
+      return;
+    }
     if (evt.key === 'Enter') {
-      navigateTab(activeTabId, $('address').value);
-      $('address').blur();
+      evt.preventDefault();
+      // 建议面板有高亮项：回车执行该项；否则按输入内容直接跳转/搜索
+      if (addrSuggestOpen() && addrSuggestIndex >= 0) runAddrSuggest(addrSuggestIndex);
+      else submitAddress(true);
     }
   });
-  $('address').addEventListener('focus', function () { $('address').select(); });
+  $('address').addEventListener('input', function () { updateAddrSuggest(); });
+  $('address').addEventListener('focus', function () {
+    $('address').select();
+    setTimeout(function () { if (document.activeElement === $('address')) updateAddrSuggest(); }, 0);
+  });
+  $('address').addEventListener('blur', function () {
+    // 延迟收起，保证建议项的 mousedown 能先触发
+    setTimeout(function () {
+      const box = $('address-suggest');
+      if (box && !box.contains(document.activeElement)) hideAddrSuggest();
+    }, 120);
+  });
 
   $('btn-star').addEventListener('click', toggleBookmark);
   $('btn-bookmarks').addEventListener('click', function () { openPanel('bookmarks'); });
