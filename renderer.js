@@ -1659,10 +1659,7 @@ async function showUsMenu() {
     hideUsMenu();
   });
 
-  const rect = btn.getBoundingClientRect();
-  box.style.left = Math.max(4, Math.min(rect.left - 40, window.innerWidth - 300)) + 'px';
-  box.style.top = (rect.bottom + 4) + 'px';
-  box.classList.remove('hidden');
+  placeDropdownNear(box, btn.getBoundingClientRect(), -40, 4);
 }
 
 function openExtPopup(ext) {
@@ -1689,6 +1686,16 @@ function hideTabsDropdown() {
   if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
 }
 
+// 按实际渲染宽度贴靠锚点，右侧留 8px 安全边距，避免下拉菜单被窗口右边缘裁掉
+function placeDropdownNear(box, anchorRect, offsetX, offsetY) {
+  if (!box || !anchorRect) return;
+  box.classList.remove('hidden');
+  const w = box.offsetWidth || 260;
+  const left = Math.max(4, Math.min(anchorRect.left + (offsetX || 0), window.innerWidth - w - 8));
+  box.style.left = left + 'px';
+  box.style.top = (anchorRect.bottom + (offsetY == null ? 4 : offsetY)) + 'px';
+}
+
 function renderTabsDropdown() {
   const box = $('tabs-dropdown');
   if (!box) return;
@@ -1702,10 +1709,7 @@ function renderTabsDropdown() {
         '</div>';
     }).join('') : '<div class="tabs-dd-empty">暂无标签页</div>');
 
-  const rect = $('tabs-more').getBoundingClientRect();
-  box.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - 260)) + 'px';
-  box.style.top = (rect.bottom + 4) + 'px';
-  box.classList.remove('hidden');
+  placeDropdownNear(box, $('tabs-more').getBoundingClientRect(), 0, 4);
 
   box.querySelectorAll('.tabs-dd-item').forEach(function (row) {
     row.addEventListener('click', function () {
@@ -2543,9 +2547,7 @@ function showBmMenu(id, x, y) {
             bmDropdownFolderId = n.id;
             renderBookmarkDropdown();
             const box = $('bm-dropdown');
-            const rect = $('bm-more').getBoundingClientRect();
-            box.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - 230)) + 'px';
-            box.style.top = (rect.bottom + 2) + 'px';
+            placeDropdownNear(box, $('bm-more').getBoundingClientRect(), 0, 2);
           }
         } else if (n.type === 'app') {
           launchBookmarkApp(n.id);
@@ -2599,10 +2601,7 @@ function renderBmMore() {
         '</div>';
     }).join('') : '<div class="tabs-dd-empty">暂无收藏</div>');
 
-  const rect = $('bm-more').getBoundingClientRect();
-  box.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - 260)) + 'px';
-  box.style.top = (rect.bottom + 4) + 'px';
-  box.classList.remove('hidden');
+  placeDropdownNear(box, $('bm-more').getBoundingClientRect(), 0, 4);
 
   const back = $('bm-more-back');
   if (back) {
