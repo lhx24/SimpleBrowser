@@ -4368,6 +4368,11 @@ function renderUserscriptsPanel() {
     renderScriptTemplates(items);
   }
 
+  function tplScriptName(t) {
+    const m = /\/\/\s*@name\s+(.+?)\s*(?:\r?\n|$)/.exec(String((t && t.source) || ''));
+    return m ? m[1].trim() : '';
+  }
+
   function renderScriptTemplates(items) {
     const host = $('us-templates');
     if (!host) return;
@@ -4375,8 +4380,9 @@ function renderUserscriptsPanel() {
     if (!templates.length) { host.innerHTML = '<div class="empty">模板配置为空</div>'; return; }
     const en = I18N.getLang() === 'en';
     host.innerHTML = templates.map(function (t) {
+      const srcName = tplScriptName(t);
       const installed = (items || []).some(function (e) {
-        return e.name === t.name || (t.nameEn && e.name === t.nameEn);
+        return e.name === t.name || (t.nameEn && e.name === t.nameEn) || (srcName && e.name === srcName);
       });
       const displayName = en && t.nameEn ? t.nameEn : t.name;
       const displayDesc = en && t.descriptionEn ? t.descriptionEn : (t.description || '');
@@ -4393,6 +4399,7 @@ function renderUserscriptsPanel() {
       btn.addEventListener('click', async function () {
         const t = templates.find(function (x) { return x.id === btn.getAttribute('data-us-tpl'); });
         if (!t) return;
+        btn.disabled = true;
         const r = await browserAPI.addUserscript(t.source);
         if (r && r.ok) setStatus('模板脚本「' + r.name + '」已安装，刷新网页后生效');
         else setStatus((r && r.error) || '安装模板脚本失败');
