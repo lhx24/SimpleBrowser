@@ -511,6 +511,18 @@ function injectBlocker(webview) {
   }
 }
 
+// 内置「选中文本浮动小栏」：强制复制 / 全文解析 / 选中搜索，页面内自带幂等保护
+function injectSelectionTools(webview) {
+  if (!webview || typeof webview.executeJavaScript !== 'function') return;
+  if (typeof buildSelectionToolsScript !== 'function') return;
+  try {
+    const result = webview.executeJavaScript(buildSelectionToolsScript(I18N.getLang()));
+    if (result && typeof result.catch === 'function') result.catch(function () {});
+  } catch (err) {
+    /* 页面尚未就绪时忽略 */
+  }
+}
+
 /* ---------------- 标签页与导航 ---------------- */
 
 /* ---------------- 标签会话：变化时上报主进程，启动时恢复 ---------------- */
@@ -1930,12 +1942,14 @@ function createWebview(tab, initialUrl) {
   tab.webviewReady = false;
 
   webview.addEventListener('did-start-loading', function () {
+    injectSelectionTools(webview);
     if (tab.id === activeTabId) setStatus('正在加载...');
   });
 
   webview.addEventListener('dom-ready', function () {
     tab.webviewReady = true;
     injectBlocker(webview);
+    injectSelectionTools(webview);
     injectUserscripts(webview, 'ready', tab.url);
     captureFavicon(tab, webview);
     if (tab.id === activeTabId && browserAPI.setActiveGuest && webview.getWebContentsId) {
@@ -1945,12 +1959,14 @@ function createWebview(tab, initialUrl) {
 
   webview.addEventListener('did-finish-loading', function () {
     injectBlocker(webview);
+    injectSelectionTools(webview);
     injectUserscripts(webview, 'ready', tab.url);
     if (tab.id === activeTabId) setStatus('就绪');
   });
 
   webview.addEventListener('did-stop-loading', function () {
     injectBlocker(webview);
+    injectSelectionTools(webview);
     injectUserscripts(webview, 'ready', tab.url);
     if (tab.id === activeTabId) setStatus('就绪');
   });
