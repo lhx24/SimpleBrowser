@@ -167,6 +167,8 @@ button { cursor: pointer; }
 .tabbar .win-controls { -webkit-app-region: no-drag; }
 
 .tabs {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 4px;
@@ -263,7 +265,7 @@ button { cursor: pointer; }
 }
 .icon-btn:hover { background: rgba(0,0,0,.07); color: var(--text); }
 .new-tab { flex: 0 0 auto; margin-bottom: 2px; }
-.tabbar-spacer { flex: 1; }
+.tabbar-spacer { flex: 0 0 10px; }
 
 /* 无边框窗口：标签栏右侧拖动区 + 自绘窗口按钮 */
 .win-drag { -webkit-app-region: drag; height: 100%; }
