@@ -8,7 +8,7 @@
 const { ipcRenderer, contextBridge } = require('electron');
 
 /*
- * 内置用户脚本的 GM_* 兼容层后端。
+ * 用户脚本的 GM_* 兼容层后端。
  * contextBridge 暴露的对象在页面主世界可见，用户脚本由宿主层用
  * executeJavaScript 在主世界执行，因此可以调用 window.__jianwangGM。
  * 每个脚本的 id 由注入包装代码以闭包传入，GM 数据按脚本命名空间隔离。

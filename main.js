@@ -1477,7 +1477,7 @@ function registerIpc() {
     return extensionList();
   });
 
-  /* 内置用户脚本：管理 + 注入 + GM_* 兼容层后端 */
+  /* 用户脚本：管理 + 注入 + GM_* 兼容层后端 */
   ipcMain.handle('list-userscripts', function () { return userscriptList(); });
   ipcMain.handle('get-userscript-source', function (evt, id) {
     const e = (state.userscripts || []).find(function (x) { return x.id === id; });

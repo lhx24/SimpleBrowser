@@ -1545,7 +1545,7 @@ async function renderExtBar() {
   data.extensions = list || [];
   const shown = data.extensions.filter(function (e) { return e.showInBar; });
   box.innerHTML = shown.map(function (e) {
-    const label = escapeHtml(e.name) + (e.incompatible ? '（内核不兼容，请用内置用户脚本）' : (e.loaded ? '' : '（未加载）'));
+    const label = escapeHtml(e.name) + (e.incompatible ? '（内核不兼容，请用本地用户脚本）' : (e.loaded ? '' : '（未加载）'));
     return '<button class="ext-btn' + (e.loaded && !e.incompatible ? '' : ' unloaded') + '" data-ext-id="' + escapeHtml(e.id) +
       '" title="' + label + '">' + (e.icon ? '<img src="' + e.icon + '" alt="">' : '🧩') + '</button>';
   }).join('');
@@ -1780,7 +1780,7 @@ function selectTab(id) {
   }
 }
 
-/* ---------------- 内置用户脚本：注入执行（主世界） ---------------- */
+/* ---------------- 用户脚本：注入执行（主世界） ---------------- */
 
 // 生成 GM_* 兼容层包装：每个脚本独立闭包，互不污染，且 GM 值按脚本隔离
 function buildUserscriptWrapper(script, values) {
@@ -1790,7 +1790,7 @@ function buildUserscriptWrapper(script, values) {
       namespace: script.namespace || '', description: script.description || '',
       runAt: script.runAt || 'document-end', grants: script.grants || []
     },
-    scriptMetaStr: script.metaStr || '', scriptHandler: '简网内置用户脚本',
+    scriptMetaStr: script.metaStr || '', scriptHandler: 'SimpleWeb userscripts',
     scriptSource: script.source || '', version: '1.0'
   };
   const head = [
@@ -4149,7 +4149,7 @@ function renderExtensionsPanel() {
     '</div>' +
     '<div class="form-row" style="margin-bottom:10px">' +
     '<button class="btn btn-small btn-primary" id="ext-add">＋ 安装本地扩展</button>' +
-    '<button class="btn btn-small" id="ext-goto-us">改用内置用户脚本</button></div>' +
+    '<button class="btn btn-small" id="ext-goto-us">改用本地用户脚本</button></div>' +
     '<div id="ext-list"><div class="empty">正在读取…</div></div>' +
     '</div>';
 
@@ -4218,7 +4218,7 @@ function renderExtensionsPanel() {
   });
 }
 
-/* ---------------- 内置用户脚本：管理页面 ---------------- */
+/* ---------------- 用户脚本：管理页面 ---------------- */
 
 let usFormState = null; // null=隐藏，{}=粘贴新增，{id}=编辑
 
@@ -4256,10 +4256,7 @@ function renderUserscriptsPanel() {
     '</div>' +
     '<div id="us-form-host">' + usFormHtml() + '</div>' +
     '<div id="us-list"><div class="empty">正在读取…</div></div>' +
-    '</div>' +
-    '<div class="panel-section"><h3>脚本模板库</h3>' +
-    '<div class="row-meta" style="margin-bottom:10px">这里只是可安装的脚本配置。点「安装」后会变成普通用户脚本，可以启用、停用、编辑或删除；不写死在浏览器代码里。</div>' +
-    '<div id="us-templates"></div></div>';
+    '</div>';
 
   $('us-back').addEventListener('click', function () { openPanel('settings'); });
 
@@ -4319,7 +4316,6 @@ function renderUserscriptsPanel() {
   function paintUsList(items) {
     repaintUserscripts = paintUsList;
     renderUsBar();
-    renderScriptTemplates(items);
     const box = $('us-list');
     if (!box) return;
     if (!items.length) {
@@ -4379,47 +4375,6 @@ function renderUserscriptsPanel() {
         if (!await appConfirm('删除这个用户脚本？它的 GM 存储数据也会一并清除。')) return;
         paintUsList(await browserAPI.removeUserscript(btn.getAttribute('data-us-remove')) || []);
         setStatus('脚本已删除');
-      });
-    });
-    renderScriptTemplates(items);
-  }
-
-  function tplScriptName(t) {
-    const m = /\/\/\s*@name\s+(.+?)\s*(?:\r?\n|$)/.exec(String((t && t.source) || ''));
-    return m ? m[1].trim() : '';
-  }
-
-  function renderScriptTemplates(items) {
-    const host = $('us-templates');
-    if (!host) return;
-    const templates = (typeof SCRIPT_TEMPLATES !== 'undefined' && Array.isArray(SCRIPT_TEMPLATES)) ? SCRIPT_TEMPLATES : [];
-    if (!templates.length) { host.innerHTML = '<div class="empty">模板配置为空</div>'; return; }
-    const en = I18N.getLang() === 'en';
-    host.innerHTML = templates.map(function (t) {
-      const srcName = tplScriptName(t);
-      const installed = (items || []).some(function (e) {
-        return e.name === t.name || (t.nameEn && e.name === t.nameEn) || (srcName && e.name === srcName);
-      });
-      const displayName = en && t.nameEn ? t.nameEn : t.name;
-      const displayDesc = en && t.descriptionEn ? t.descriptionEn : (t.description || '');
-      return '<div class="list-row">' +
-        '<div class="row-title us-tpl-name" data-no-i18n>' + escapeHtml(displayName) + '</div>' +
-        '<div class="row-meta" data-no-i18n>' + escapeHtml(displayDesc) + '</div>' +
-        '<div class="row-actions">' +
-        (installed
-          ? '<button class="btn btn-small" disabled>已安装</button>'
-          : '<button class="btn btn-small btn-primary" data-us-tpl="' + escapeHtml(t.id) + '">安装此脚本</button>') +
-        '</div></div>';
-    }).join('');
-    host.querySelectorAll('[data-us-tpl]').forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        const t = templates.find(function (x) { return x.id === btn.getAttribute('data-us-tpl'); });
-        if (!t) return;
-        btn.disabled = true;
-        const r = await browserAPI.addUserscript(t.source);
-        if (r && r.ok) setStatus('模板脚本「' + r.name + '」已安装，刷新网页后生效');
-        else setStatus((r && r.error) || '安装模板脚本失败');
-        paintUsList(r && r.items ? r.items : (await browserAPI.listUserscripts()) || []);
       });
     });
   }

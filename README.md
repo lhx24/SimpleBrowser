@@ -7,9 +7,9 @@
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6.svg)](#quick-start)
 [![Electron 33](https://img.shields.io/badge/Electron-33-47848F.svg)](#quick-start)
 
-A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no frontend framework, no telemetry, no account**. Tabs, bookmarks, apps, userscripts and isolated workspaces live together in one clean window, so you can shape the browser around your workflow instead of adapting to someone else's.
+A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no frontend framework, no telemetry, no account**. Tabs, bookmarks, apps, local userscripts and isolated workspaces live together in one clean window, so you can shape the browser around your workflow instead of adapting to someone else's.
 
-**中文简介**：简网是一款基于 Electron / Chromium 的轻量桌面浏览器，坚持「简约、自定义、可扩展」：多标签、容器与场景工作区、统一搜索、内置用户脚本模板库、网页保存与录屏，全部本地存储，无框架、无账号、无追踪。
+**中文简介**：简网是一款基于 Electron / Chromium 的轻量桌面浏览器，坚持「简约、自定义、可扩展」：多标签、容器与场景工作区、统一搜索、本地用户脚本扩展、网页保存与录屏，全部本地存储，无框架、无账号、无追踪。
 
 ---
 
@@ -38,8 +38,8 @@ A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no fr
 - **Quick search (`Ctrl+F`)**: jump to commands, tabs, bookmarks, history, apps and scenes from one box
 
 ### 🧩 Extensible
-- **Built-in userscript engine** — install `.user.js` files or one-click templates from **Settings → Userscripts → Template library**, with `GM_*` compatibility (`GM_addStyle`, `GM_getValue`/`setValue`, `GM_setClipboard`, `GM_openInTab`, `GM_notification`, `GM_xmlhttpRequest`, `unsafeWindow`, `GM_info`)
-- **Built-in userscript templates (7)** — text-copy unlock (site-specific & universal), direct link redirect, remove page watermarks, remove DevTools interceptor, auto-expand full articles, Iconfont CDN HTTP button
+- **Local userscripts (`.user.js`)** — install any script from **Settings → Userscripts** or drag it onto the window, with `GM_*` compatibility (`GM_addStyle`, `GM_getValue`/`setValue`, `GM_setClipboard`, `GM_openInTab`, `GM_notification`, `GM_xmlhttpRequest`, `unsafeWindow`, `GM_info`). No scripts are forced on you: optional examples live in `scripts/` — install only what you need, delete the rest.
+- **Selection toolbar** — select text on any page to force-copy, parse full text or search instantly
 - **Unpacked Chrome extensions** (`manifest.json`) and manual script execution from the toolbar JS menu
 
 ### 🛠 Practical extras
@@ -63,6 +63,10 @@ npm run shortcut       # optional: create a desktop shortcut
 ```
 
 Built output: `dist/SimpleWeb/SimpleWeb.exe` — a portable folder, no installer required.
+
+## Optional scripts
+
+The `scripts/` folder contains plain `.user.js` files you can use as plugins: link redirect, watermark removal, DevTools anti-interceptor, text-copy unlock (universal & site-specific), auto-expand full articles, Iconfont CDN HTTP button, and Baidu hot-search blockers. None of them are baked into the browser — open **Settings → Userscripts → + Install local script** (or drag a `.user.js` file into the window) to add the ones you want, and remove any of them at any time.
 
 ## Data & privacy
 

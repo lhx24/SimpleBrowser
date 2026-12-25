@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('browserAPI', {
   addExtension: function () { return ipcRenderer.invoke('add-extension'); },
   removeExtension: function (id) { return ipcRenderer.invoke('remove-extension', id); },
   setExtensionBar: function (id, show) { return ipcRenderer.invoke('set-extension-bar', id, show); },
-  // 内置用户脚本
+  // 用户脚本
   listUserscripts: function () { return ipcRenderer.invoke('list-userscripts'); },
   getUserscriptSource: function (id) { return ipcRenderer.invoke('get-userscript-source', id); },
   installUserscriptFile: function () { return ipcRenderer.invoke('install-userscript-file'); },
