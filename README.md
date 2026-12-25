@@ -9,7 +9,7 @@
 
 A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no frontend framework, no telemetry, no account**. Tabs, bookmarks, apps, userscripts and isolated workspaces live together in one clean window, so you can shape the browser around your workflow instead of adapting to someone else's.
 
-**中文简介**：简网是一款基于 Electron / Chromium 的轻量桌面浏览器，坚持「简约、自定义、可扩展」：多标签、容器与场景工作区、统一搜索、内置用户脚本（含 TKScript 常用模板）、网页保存与录屏，全部本地存储，无框架、无账号、无追踪。
+**中文简介**：简网是一款基于 Electron / Chromium 的轻量桌面浏览器，坚持「简约、自定义、可扩展」：多标签、容器与场景工作区、统一搜索、内置用户脚本模板库、网页保存与录屏，全部本地存储，无框架、无账号、无追踪。
 
 ---
 
@@ -39,7 +39,7 @@ A small, fast Electron/Chromium browser built with plain HTML/CSS/JS — **no fr
 
 ### 🧩 Extensible
 - **Built-in userscript engine** — install `.user.js` files or one-click templates from **Settings → Userscripts → Template library**, with `GM_*` compatibility (`GM_addStyle`, `GM_getValue`/`setValue`, `GM_setClipboard`, `GM_openInTab`, `GM_notification`, `GM_xmlhttpRequest`, `unsafeWindow`, `GM_info`)
-- **TKScript templates included (8)** — text-copy unlock (site-specific & universal), direct link redirect, remove page watermarks, remove DevTools interceptor, auto-expand full articles, Qiangzhi captcha solver, Iconfont CDN HTTP button (adapted from [WindRunnerMax/TKScript](https://github.com/WindRunnerMax/TKScript))
+- **Built-in userscript templates (7)** — text-copy unlock (site-specific & universal), direct link redirect, remove page watermarks, remove DevTools interceptor, auto-expand full articles, Iconfont CDN HTTP button
 - **Unpacked Chrome extensions** (`manifest.json`) and manual script execution from the toolbar JS menu
 
 ### 🛠 Practical extras
@@ -67,10 +67,6 @@ Built output: `dist/SimpleWeb/SimpleWeb.exe` — a portable folder, no installer
 ## Data & privacy
 
 Everything (bookmarks, history, passwords, cookies, sessions, scripts, favicons) is stored locally in `%APPDATA%\w-browser\wbrowser-data.json`, never in this repository. Export/import your whole profile as a single JSON file from Settings. A whitelist-style `.gitignore` keeps personal data and build artifacts out of git.
-
-## Credits
-
-Userscript templates adapted from **[TKScript](https://github.com/WindRunnerMax/TKScript)** by Czy (WindRunnerMax), under their respective MIT/GPL licenses.
 
 ## License
 
